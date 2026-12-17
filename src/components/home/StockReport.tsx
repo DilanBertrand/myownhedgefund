@@ -7,6 +7,7 @@ import type { Security } from '../../lib/data/types';
 import { PriceChart } from '../PriceChart';
 import { Btn, Badge, Tabs } from '../ui';
 import { Meter } from './visuals';
+import { ScoreRing } from './fx';
 import { sma } from '../../lib/quant';
 import { Info, Summary } from '../learn';
 import { SourceBadge, DataState, Skeleton } from '../data';
@@ -81,7 +82,13 @@ export function StockReport({ sec }: { sec: Security }) {
           <div className="flex items-baseline gap-2"><h2 className="text-[15px] text-white font-semibold">Report card</h2><span className="text-[11px] text-muted">How the numbers compare with typical companies — not a buy or sell signal</span></div>
           {!!met.error && !m && <DataState error={met.error} onRetry={met.reload} what="company numbers" />}
           {!m && !met.error && <Skeleton rows={4} />}
-          {cards.length > 0 && <Summary lines={[summaryLine(cards)]} />}
+          {cards.length > 0 && (
+            <div className="glass spot p-4 flex items-center gap-5 flex-wrap">
+              <ScoreRing score={(cards.reduce((a, c) => a + ({ good: 1, ok: 0.6, warn: 0.2, na: 0.5 }[c.tone]), 0) / cards.length) * 100} label="checklist" />
+              <div className="flex-1 min-w-[240px]"><div className="text-[11px] uppercase tracking-[0.18em] text-zinc-400 mb-1">At a glance</div><p className="text-[13px] text-zinc-200 leading-relaxed">{summaryLine(cards)}</p>
+                <p className="text-[10px] text-zinc-500 mt-1">The score only counts how many basic checks look healthy. It is not a prediction or a recommendation.</p></div>
+            </div>
+          )}
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {cards.map((c) => (
               <div key={c.key} className="glass p-4 space-y-1.5">

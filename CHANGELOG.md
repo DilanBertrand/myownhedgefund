@@ -81,3 +81,7 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 ## Home dashboard redesign
 - Glass-card dashboard with glowing accents: portfolio hero (animated value, growth chart with 1M–5Y range, holdings editor), allocation donut with concentration warning (or biggest movers when empty), market pulse tiles with sparklines (S&P, Nasdaq, Dow, small caps, bonds, BTC, ETH, SOL), watchlist heatmap, market news, colourful tool tiles.
 - Stock report: bigger glowing price header, line/candle toggle, 50/200-day trend lines, meters on each report-card item, analyst target vs price.
+
+## Home "cooler" pass
+- Animated aurora + glowing market-wave background, neon animated-border search with typewriter prompts, mouse-following spotlight on cards, big gradient greeting.
+- Market-mood gauge (fear ↔ greed from today's moves across the market tiles) and a glowing checklist score ring on stock pages (explicitly not a prediction). Animations respect reduced-motion settings.

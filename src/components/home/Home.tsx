@@ -15,6 +15,7 @@ import { StockSearch } from './StockSearch';
 import { KeySetup } from './KeySetup';
 import { StockReport } from './StockReport';
 import { AreaChart, MiniArea, Glass, SectionTitle, useCountUp } from './visuals';
+import { MarketWaves, MoodGauge } from './fx';
 import { fmtMoney, fmtPct, fmtPrice, heatColor, signClass, timeAgo } from '../../lib/format';
 
 const PULSE: { sec: Security; label: string }[] = [
@@ -51,12 +52,18 @@ function HomePage() {
   const hasKey = useSettings((s) => !!s.keys.finnhub || !!s.keys.twelvedata || !!s.keys.fmp);
   const open = useNav((s) => s.open);
   const hour = new Date().getHours();
+  const track = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = (e.target as HTMLElement).closest('.spot') as HTMLElement | null; if (!el) return;
+    const r = el.getBoundingClientRect(); el.style.setProperty('--mx', `${e.clientX - r.left}px`); el.style.setProperty('--my', `${e.clientY - r.top}px`);
+  };
   return (
-    <div className="h-full overflow-auto home-bg">
-      <div className="max-w-[1280px] mx-auto p-4 md:p-6 space-y-5">
+    <div className="h-full overflow-auto home-bg relative" onMouseMove={track}>
+      <div className="aurora" aria-hidden="true"><i /><i /><i /></div>
+      <MarketWaves />
+      <div className="max-w-[1280px] mx-auto p-4 md:p-6 space-y-5 relative z-10">
         <div className="rise">
           <div className="flex items-end gap-3 flex-wrap">
-            <h1 className="text-[30px] md:text-[36px] font-bold tracking-tight leading-none"><span className="grad-text">{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</span></h1>
+            <h1 className="text-[34px] md:text-[48px] font-extrabold leading-none title-glow"><span className="grad-text">{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</span></h1>
             <span className="text-[12px] text-zinc-500 pb-1">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
           </div>
           <div className="mt-4"><StockSearch /></div>
@@ -76,7 +83,7 @@ function HomePage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {TOOLS.map((t, i) => (
               <button key={t.fn} onClick={() => useWorkspace.getState().openFunction(t.fn, undefined)} style={{ animationDelay: `${i * 40}ms`, ['--chip' as string]: `rgba(${t.c},.55)` }}
-                className="glass glass-hover rise text-left p-3.5 space-y-2">
+                className="glass spot glass-hover rise text-left p-3.5 space-y-2">
                 <div className="w-10 h-10 rounded-xl flex items-center justify-center text-[20px] chip-glow" style={{ background: `linear-gradient(135deg, rgba(${t.c},.35), rgba(${t.c},.08))`, border: `1px solid rgba(${t.c},.4)` }}>{t.icon}</div>
                 <div className="text-[13px] text-white font-semibold">{t.title}</div>
                 <div className="text-[11px] text-zinc-400 leading-snug">{t.text}</div>
@@ -154,6 +161,7 @@ function MoneyRow() {
 
       <Glass className="p-4 md:p-5" delay={120}>
         {holdings.length > 0 ? <Allocation rows={rows} total={total} /> : <Movers />}
+        <div className="mt-4 pt-3 border-t border-white/5"><Mood /></div>
       </Glass>
     </div>
   );
@@ -250,7 +258,7 @@ function PulseTile({ sec, label, q, delay }: { sec: Security; label: string; q?:
   const c = useData(`pulse:${sec.symbol}`, () => getCandles(sec, '1M', '1day'), { maxAgeMs: 30 * 60_000 });
   const up = (q?.changePct ?? 0) >= 0;
   return (
-    <button onClick={() => open(sec)} className="glass glass-hover rise text-left p-3 flex flex-col gap-1" style={{ animationDelay: `${delay}ms` }}>
+    <button onClick={() => open(sec)} className="glass spot glass-hover rise text-left p-3 flex flex-col gap-1" style={{ animationDelay: `${delay}ms` }}>
       <div className="flex items-center text-[11px] text-zinc-400"><span>{label}</span><span className="ml-auto num text-zinc-600">{sec.symbol}</span></div>
       <div className="flex items-end gap-2">
         <div className="min-w-0"><div className="num text-[17px] text-white leading-tight">{q ? fmtPrice(q.price) : '—'}</div>
@@ -313,4 +321,15 @@ function NewsFeed() {
       </ul>
     </Glass>
   );
+}
+
+/** "Market mood": how many of the market-pulse tiles are up today and by how much. Just a fun at-a-glance read. */
+function Mood() {
+  const q = useData('home-pulse', () => getQuotes(PULSE.map((p) => p.sec)), { refreshMs: 60_000, maxAgeMs: 30_000 });
+  const ch = PULSE.map((p) => { const r = q.data?.[p.sec.symbol]; return r && 'data' in r ? r.data.changePct : undefined; }).filter((x): x is number => typeof x === 'number');
+  if (!ch.length) return <div className="skeleton h-24" />;
+  const avg = ch.reduce((a, b) => a + b, 0) / ch.length, up = ch.filter((x) => x > 0).length;
+  const v = Math.max(0, Math.min(1, 0.5 + avg / 0.03));
+  const label = v < 0.2 ? 'Fearful' : v < 0.4 ? 'Cautious' : v < 0.6 ? 'Neutral' : v < 0.8 ? 'Upbeat' : 'Euphoric';
+  return <><SectionTitle>Market mood today</SectionTitle><MoodGauge value={v} label={label} sub={`${up} of ${ch.length} markets up · average ${fmtPct(avg, 2, true)}`} /></>;
 }

@@ -64,7 +64,7 @@ export function MiniArea({ data, width = 110, height = 34 }: { data: number[]; w
 }
 
 export function Glass({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
-  return <section className={clsx('glass rise', className)} style={{ animationDelay: `${delay}ms` }}>{children}</section>;
+  return <section className={clsx('glass spot rise', className)} style={{ animationDelay: `${delay}ms` }}>{children}</section>;
 }
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
