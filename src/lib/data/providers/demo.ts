@@ -40,7 +40,7 @@ export function candles(symbol: string, days = 730): Candle[] {
 }
 
 export function quote(symbol: string): Quote {
-  const c = candles(symbol, 260);
+  const c = candles(symbol, 730); // same series the charts use, so prices agree
   const last = c[c.length - 1], prev = c[c.length - 2];
   return { symbol, price: last.close, change: last.close - prev.close, changePct: last.close / prev.close - 1, open: last.open, high: last.high, low: last.low, prevClose: prev.close, volume: last.volume, time: last.time * 1000 };
 }

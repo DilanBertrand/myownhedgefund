@@ -3,6 +3,7 @@
  * "security group" (link colour) is showing, and saved layouts. Persisted to localStorage.
  */
 import { create } from 'zustand';
+import { useSettings } from './settings';
 import { persist } from 'zustand/middleware';
 import type { Layout } from 'react-grid-layout';
 import type { Security } from '../lib/data/types';
@@ -109,6 +110,8 @@ export const useWorkspace = create<WorkspaceState>()(
       history: [],
 
       openFunction: (fn, sec, opts = {}) => {
+        // opening any function from the friendly Home page switches to the panel workspace
+        if (useSettings.getState().view !== 'pro') useSettings.getState().set({ view: 'pro' });
         const s = get();
         const def = FN_BY_CODE[fn];
         const focused = s.panels.find((p) => p.id === s.focusedId);

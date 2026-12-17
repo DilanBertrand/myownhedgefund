@@ -22,6 +22,8 @@ export interface SettingsState {
   riskFreeRate: number;
   compact: boolean;
   onboarded: boolean;
+  /** 'home' = the friendly start page, 'pro' = the multi-panel workspace */
+  view: 'home' | 'pro';
   setKey: (p: ProviderId, v: string) => void;
   set: (patch: Partial<SettingsState>) => void;
   toggleLearn: () => void;
@@ -39,6 +41,7 @@ export const useSettings = create<SettingsState>()(
       riskFreeRate: 0.04,
       compact: false,
       onboarded: false,
+      view: 'home',
       setKey: (p, v) => set((s) => ({ keys: { ...s.keys, [p]: v.trim() } })),
       set: (patch) => set(patch),
       toggleLearn: () => set((s) => ({ learnMode: !s.learnMode })),

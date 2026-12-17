@@ -42,7 +42,7 @@ interface UserState {
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-const EXAMPLE_HOLDINGS: Holding[] = [
+export const EXAMPLE_HOLDINGS: Holding[] = [
   { id: 'h1', symbol: 'SPY', kind: 'equity', assetClass: 'equity', quantity: 20, cost: 450 },
   { id: 'h2', symbol: 'AAPL', kind: 'equity', assetClass: 'equity', quantity: 25, cost: 170 },
   { id: 'h3', symbol: 'TLT', kind: 'equity', assetClass: 'bond', quantity: 40, cost: 95, duration: 16.5 },
@@ -63,7 +63,7 @@ export const useUser = create<UserState>()(
         { id: 'crypto', name: 'Crypto', items: ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'DOT'].map((s) => ({ symbol: s, kind: 'crypto' as const })) },
       ],
       activeWatchlist: 'core',
-      holdings: EXAMPLE_HOLDINGS,
+      holdings: [],
       notes: [{ id: 'welcome', title: 'Welcome', body: 'Use notes to record your investment thesis: why you like a stock, what could go wrong, and what would make you change your mind.\n\nNotes are saved only in this browser.', updated: Date.now() }],
       addToWatchlist: (listId, s) => set((st) => ({ watchlists: st.watchlists.map((w) => (w.id === listId && !w.items.some((i) => i.symbol === s.symbol) ? { ...w, items: [...w.items, s] } : w)) })),
       removeFromWatchlist: (listId, symbol) => set((st) => ({ watchlists: st.watchlists.map((w) => (w.id === listId ? { ...w, items: w.items.filter((i) => i.symbol !== symbol) } : w)) })),

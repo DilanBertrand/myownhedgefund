@@ -8,6 +8,8 @@ A free, browser-only financial terminal inspired by professional trading screens
 
 ## What you can do
 
+The site opens on a **friendly Home page**: look up any company, see what your stocks are worth today, a plain-English *report card* for each stock, and big buttons for the common jobs ("Is a stock worth its price?", "How risky is my portfolio?"…). The **Pro view** button at the top switches to the full multi-window workspace described below.
+
 Press **Ctrl+K** (or **/**) and type a command, or just ask a question such as *"is apple expensive?"*.
 
 | Area | Commands |

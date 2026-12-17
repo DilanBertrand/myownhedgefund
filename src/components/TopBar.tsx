@@ -4,6 +4,7 @@ import { useSettings } from '../store/settings';
 import { useWorkspace, PRESETS } from '../store/workspace';
 import { Toggle, Btn } from './ui';
 import { Popover } from './Popover';
+import { useNav } from '../store/nav';
 
 /** US equity market session in New York time (ignores holidays). */
 function marketStatus(now: Date) {
@@ -65,17 +66,20 @@ function LayoutsMenu() {
 export function TopBar() {
   const learn = useSettings((s) => s.learnMode);
   const toggleLearn = useSettings((s) => s.toggleLearn);
+  const view = useSettings((s) => s.view);
+  const setView = (v: 'home' | 'pro') => { useSettings.getState().set({ view: v }); if (v === 'home') useNav.getState().close(); };
   const open = (fn: string) => useWorkspace.getState().openFunction(fn, undefined, { group: null });
   return (
     <header className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 px-2 py-1 sm:py-0 sm:h-[34px] border-b border-line bg-[#0a0e13]">
       <div className="flex items-center gap-1.5 shrink-0" title="Terminal">
         <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#111821" /><path d="M6 22l6-7 5 4 9-11" stroke="#ffb000" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        <span className="font-bold tracking-[0.2em] text-accent text-[12px] hidden sm:inline">TERMINAL</span>
+        <button onClick={() => setView('home')} className="font-bold tracking-[0.2em] text-accent text-[12px] hidden sm:inline" title="Home">TERMINAL</button>
       </div>
       <CommandBar />
       <div className="flex items-center gap-2 ml-auto shrink-0">
         <span title="Learn mode shows extra explanations inline. Turn off for the clean pro view."><Toggle checked={learn} onChange={toggleLearn} label={<span className={learn ? 'text-sky-300' : 'text-muted'}>Learn</span>} /></span>
-        <LayoutsMenu />
+        <Btn onClick={() => setView(view === 'home' ? 'pro' : 'home')} title="Switch between the simple home page and the multi-window pro workspace">{view === 'home' ? 'Pro view' : '← Home'}</Btn>
+        {view === 'pro' && <LayoutsMenu />}
         <Btn onClick={() => open('W')} className="max-md:!hidden" title="Watchlist">Watch</Btn>
         <Btn onClick={() => open('GLOS')} className="max-md:!hidden" title="Glossary (GLOS)">Glossary</Btn>
         <Btn onClick={() => open('HELP')} title="Help (F1)">Help</Btn>

@@ -1,0 +1,128 @@
+/** A one-page, plain-English report on a single stock or coin. */
+import { useState } from 'react';
+import { clsx } from 'clsx';
+import { useData } from '../../lib/data/useData';
+import { getQuote, getProfile, getMetrics, getCandles, getNews, getDescription } from '../../lib/data/market';
+import type { Security } from '../../lib/data/types';
+import { PriceChart } from '../PriceChart';
+import { Btn, Badge, Tabs } from '../ui';
+import { Info, Summary } from '../learn';
+import { SourceBadge, DataState, Skeleton } from '../data';
+import { reportCard, rangePosition, type Tone } from '../../lib/learn/reportCard';
+import { fmtPrice, fmtPct, signClass, fmtMoney } from '../../lib/format';
+import { useUser } from '../../store/user';
+import { useNav } from '../../store/nav';
+import { useWorkspace } from '../../store/workspace';
+
+const TONE: Record<Tone, string> = { good: 'bg-emerald-500/15 text-emerald-300 border-emerald-600/40', ok: 'bg-sky-500/10 text-sky-300 border-sky-700/40', warn: 'bg-amber-500/15 text-amber-300 border-amber-600/40', na: 'bg-zinc-700/20 text-zinc-300 border-zinc-600/40' };
+type R = '1M' | '6M' | '1Y' | '5Y';
+
+export function StockReport({ sec }: { sec: Security }) {
+  const close = useNav((s) => s.close);
+  const [range, setRange] = useState<R>('1Y');
+  const isEq = sec.kind === 'equity';
+  const q = useData(`quote:${sec.kind}:${sec.symbol}`, () => getQuote(sec), { refreshMs: 30_000, maxAgeMs: 20_000 });
+  const prof = useData(isEq ? `profile:${sec.symbol}` : null, () => getProfile(sec.symbol), { maxAgeMs: 3_600_000 });
+  const met = useData(isEq ? `metrics:${sec.symbol}` : null, () => getMetrics(sec.symbol), { maxAgeMs: 3_600_000 });
+  const desc = useData(isEq ? `desc:${sec.symbol}` : null, () => getDescription(sec.symbol), { maxAgeMs: 3_600_000 });
+  const news = useData(isEq ? `news:${sec.symbol}` : null, () => getNews(sec.symbol), { maxAgeMs: 600_000 });
+  const candles = useData(`candles:${sec.kind}:${sec.symbol}:${range}`, () => getCandles(sec, range, '1day'), { maxAgeMs: 600_000 });
+  const { watchlists, activeWatchlist, addToWatchlist, removeFromWatchlist } = useUser();
+  const list = watchlists.find((w) => w.id === activeWatchlist) ?? watchlists[0];
+  const watching = !!list?.items.some((i) => i.symbol === sec.symbol);
+  const go = (fn: string) => useWorkspace.getState().openFunction(fn, sec);
+
+  const quote = q.data?.data, m = met.data?.data, p = prof.data?.data;
+  const cards = m ? reportCard(m) : [];
+  const pos = rangePosition(quote?.price, m?.low52, m?.high52);
+  const anyDemo = !!(q.data?.meta.demo || met.data?.meta.demo);
+
+  return (
+    <div className="max-w-5xl mx-auto p-4 space-y-4">
+      <div className="flex items-center gap-2">
+        <Btn onClick={close}>← Back to Home</Btn>
+        <div className="ml-auto flex gap-2">
+          <Btn onClick={() => (watching ? removeFromWatchlist(list.id, sec.symbol) : addToWatchlist(list.id, sec))}>{watching ? '★ Watching' : '☆ Watch this'}</Btn>
+        </div>
+      </div>
+
+      <header className="flex items-start gap-3">
+        {p?.logo && <img src={p.logo} alt="" className="w-12 h-12 rounded-lg bg-white/90 object-contain" />}
+        <div className="flex-1 min-w-0">
+          <h1 className="text-[22px] text-white font-semibold truncate">{p?.name ?? sec.name ?? sec.symbol} <span className="num text-accent text-[16px]">{sec.symbol}</span></h1>
+          <div className="text-[12px] text-muted">{[p?.exchange, p?.sector, p?.country].filter(Boolean).join(' · ')}</div>
+        </div>
+        <div className="text-right">
+          {quote ? <><div className="num text-[26px] text-white leading-none">{fmtPrice(quote.price)}</div>
+            <div className={clsx('num text-[13px]', signClass(quote.change))}>{quote.change >= 0 ? '▲' : '▼'} {fmtPrice(Math.abs(quote.change))} ({fmtPct(quote.changePct, 2, true)}) today</div></>
+            : q.error ? <span className="text-[12px] text-red-300">No price</span> : <div className="skeleton w-24 h-8" />}
+        </div>
+      </header>
+      {anyDemo && <div className="text-[12px] rounded border border-fuchsia-700/50 bg-fuchsia-950/30 text-fuchsia-200 px-3 py-1.5"><Badge tone="demo">DEMO</Badge> These numbers are made up. Add your free key on the Home page to see the real ones.</div>}
+      {!!q.error && !q.data && <DataState error={q.error} onRetry={q.reload} what={`price for ${sec.symbol}`} />}
+
+      <section className="rounded-xl border border-line bg-panel/50 p-3 space-y-2">
+        <div className="flex items-center"><h2 className="text-[13px] text-zinc-300 font-semibold">Price history</h2>
+          <Tabs className="ml-auto" value={range} onChange={setRange} options={(['1M', '6M', '1Y', '5Y'] as R[]).map((r) => ({ value: r, label: r }))} /></div>
+        <div className="h-[260px]">
+          {candles.data ? <PriceChart candles={candles.data.data} type="area" showVolume={false} />
+            : candles.error ? <DataState error={candles.error} onRetry={candles.reload} what="price history" /> : <Skeleton rows={6} />}
+        </div>
+        {candles.data && candles.data.data.length > 1 && (() => { const c = candles.data.data, ch = c[c.length - 1].close / c[0].close - 1;
+          return <p className="text-[12px] text-zinc-300">Over the last {range === '1M' ? 'month' : range === '6M' ? '6 months' : range === '1Y' ? 'year' : '5 years'} the price {ch >= 0 ? 'rose' : 'fell'} <b className={signClass(ch)}>{fmtPct(Math.abs(ch), 1)}</b>. {candles.data.meta.demo && <b className="text-fuchsia-300">(DEMO data)</b>}</p>; })()}
+      </section>
+
+      {isEq && (
+        <section className="space-y-2">
+          <div className="flex items-baseline gap-2"><h2 className="text-[15px] text-white font-semibold">Report card</h2><span className="text-[11px] text-muted">How the numbers compare with typical companies — not a buy or sell signal</span></div>
+          {!!met.error && !m && <DataState error={met.error} onRetry={met.reload} what="company numbers" />}
+          {!m && !met.error && <Skeleton rows={4} />}
+          {cards.length > 0 && <Summary lines={[summaryLine(cards)]} />}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {cards.map((c) => (
+              <div key={c.key} className="rounded-xl border border-line bg-panel/60 p-3 space-y-1.5">
+                <div className="flex items-center text-[12px] text-zinc-400">{c.title}{c.info && <span className="ml-1"><Info id={c.info} /></span>}</div>
+                <div className="num text-[22px] text-white">{c.value}</div>
+                <span className={clsx('inline-block text-[11px] px-2 py-0.5 rounded-full border', TONE[c.tone])}>{c.label}</span>
+                <p className="text-[12px] text-zinc-400 leading-relaxed">{c.text}</p>
+              </div>
+            ))}
+          </div>
+          {pos !== undefined && m?.low52 && m.high52 && (
+            <div className="rounded-xl border border-line bg-panel/60 p-3 space-y-1">
+              <div className="text-[12px] text-zinc-400">Where today's price sits in its 52-week range <Info id="52w" /></div>
+              <div className="relative h-2 bg-ink rounded-full border border-line"><div className="absolute -top-1 w-3 h-4 rounded bg-accent" style={{ left: `calc(${pos * 100}% - 6px)` }} /></div>
+              <div className="flex justify-between text-[11px] num text-muted"><span>Low {fmtPrice(m.low52)}</span><span className="text-zinc-300">{pos < 0.25 ? 'near its yearly low' : pos > 0.75 ? 'near its yearly high' : 'in the middle of its range'}</span><span>High {fmtPrice(m.high52)}</span></div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {!isEq && <Summary lines={[`${sec.symbol} is a ${sec.kind === 'crypto' ? 'cryptocurrency. Its price can swing 5–10% in a day, and there are no profits or earnings to value it by — so treat any position as high-risk money.' : sec.kind}.`]} />}
+
+      {isEq && (desc.data || news.data) && (
+        <div className="grid md:grid-cols-2 gap-3">
+          {desc.data && <section className="rounded-xl border border-line bg-panel/50 p-3"><h2 className="text-[13px] text-zinc-300 font-semibold mb-1">What the company does</h2><p className="text-[12px] text-zinc-400 leading-relaxed line-clamp-[10]">{desc.data.data}</p></section>}
+          {news.data && <section className="rounded-xl border border-line bg-panel/50 p-3"><h2 className="text-[13px] text-zinc-300 font-semibold mb-1">Latest news</h2>
+            <ul className="space-y-1.5">{news.data.data.slice(0, 5).map((n) => <li key={n.id}><a href={n.url} target="_blank" rel="noreferrer noopener" className="text-[12px] text-sky-300 hover:underline">{n.headline}</a><div className="text-[10px] text-muted">{n.source} · {new Date(n.datetime).toLocaleDateString()}</div></li>)}</ul></section>}
+        </div>
+      )}
+
+      <section className="rounded-xl border border-line bg-panel/50 p-3 space-y-2">
+        <h2 className="text-[13px] text-zinc-300 font-semibold">Want to dig deeper?</h2>
+        <div className="flex flex-wrap gap-2">
+          <Btn onClick={() => go('GP')}>Full chart with indicators</Btn>
+          {isEq && <><Btn onClick={() => go('FA')}>Income &amp; balance sheet</Btn><Btn onClick={() => go('DCF')}>What is it worth? (calculator)</Btn><Btn onClick={() => go('RV')}>Compare with rivals</Btn><Btn onClick={() => go('EE')}>Earnings history</Btn></>}
+          {sec.kind === 'crypto' && <Btn onClick={() => go('DEPTH')}>Live order book</Btn>}
+        </div>
+      </section>
+      <div className="flex gap-2 text-[11px] text-muted items-center">{q.data && <SourceBadge meta={q.data.meta} />}{m?.marketCap ? <span>Market value {fmtMoney(m.marketCap < 1e7 ? m.marketCap * 1e6 : m.marketCap)}</span> : null}</div>
+    </div>
+  );
+}
+
+function summaryLine(cards: ReturnType<typeof reportCard>): string {
+  const good = cards.filter((c) => c.tone === 'good').map((c) => c.title.toLowerCase());
+  const warn = cards.filter((c) => c.tone === 'warn').map((c) => c.title.toLowerCase());
+  return `${good.length ? `Strengths on this checklist: ${good.join(', ')}. ` : ''}${warn.length ? `Things to look into: ${warn.join(', ')}. ` : ''}${!good.length && !warn.length ? 'Nothing stands out either way on these basic checks. ' : ''}These are rules of thumb — always read about the business before deciding.`;
+}

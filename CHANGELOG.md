@@ -71,3 +71,9 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 - Verified in a real browser against the deployed site: Binance mirror (prices, candles), CoinGecko, Frankfurter/ECB (FX, DXY, gold proxy), mempool.space all answer with CORS allowed.
 - **Treasury's daily yield-curve CSV does not send CORS headers**, so the browser blocks it. Without a key, `YCRV`/`SPRD`/`US10Y` show a clear "blocked by the browser" error (never fake numbers). They work with an Alpha Vantage key, or a FRED key plus a CORS proxy.
 - api.binance.com is geo-blocked from some networks; the app falls back to the data-api.binance.vision mirror automatically.
+
+## Friendly Home view
+- New default start page for non-technical users: big search box, guided 3-step key setup with a built-in "Check it works" button, "My stocks" (worth today, gain/loss), watch list, market today, and task tiles in plain language.
+- Stock report page: price chart, plain-English report card (size, price vs profit, growth, profit per $1 of sales, debt, dividend income), 52-week range, news, "dig deeper" buttons. Rules of thumb are unit-tested and framed as comparisons, not advice.
+- Pro view (the multi-panel workspace) is one click away; opening any pro function from Home switches to it.
+- No more pre-filled example holdings: portfolios start empty, with an opt-in "load example portfolio" button. DEMO stock quotes now match the DEMO chart.
