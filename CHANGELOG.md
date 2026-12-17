@@ -31,3 +31,14 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 ### Problems & workarounds
 - **No free screener endpoint returns valuation ratios** (FMP's free screener has size/sector only) → the screener loads ratios per stock from Finnhub, throttled by the rate limiter and cached for a day; first load takes ~2 minutes on a free key.
 - **Institutional (13F) holders need paid tiers** on every supported provider → HDS shows insider trades and explains where to read 13F data for free.
+
+## Phase 3 — options and fixed income
+- OMON chain viewer (calls | strike | puts, IV and delta per contract, expected move, IV vs realised vol); click a contract to value it in OV.
+- OV: Black-Scholes and CRR binomial (European + American), all five Greeks explained, IV solver, put-call parity check, value/Greek charts, step-by-step math.
+- OSA: 12 strategy templates with plain-English cards, editable legs, payoff at expiry, P&L today / N days forward, IV-shift slider, max profit/loss, breakevens, net Greeks.
+- IVS: smile, term structure and a strike × expiry IV surface heatmap.
+- YCRV (curve vs 1M/1Y ago, history slider, shape + steepening/flattening read), BOND (price↔yield, dates & day counts, accrued, durations, convexity, DV01, shock table, cash flows), SPRD (2s10s, 3m10y, 5s30s; FRED credit spreads).
+
+### Problems & workarounds
+- **No free option-chain API works from a browser without a key**: Tradier's developer token is supported (may need the CORS proxy); otherwise you can import a CSV/JSON chain (template button provided) or view a **MODEL** chain priced with Black-Scholes from the spot price, 3-month historical volatility and a typical skew — always badged MODEL/DEMO. All analytics run locally on whichever chain is loaded.
+- The DEMO yield curve now has ~2 years of synthetic history so YCRV/SPRD charts still demonstrate how to read them (badged DEMO).

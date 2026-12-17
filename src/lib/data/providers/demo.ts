@@ -126,10 +126,21 @@ export function recommendations(symbol: string): Recommendation[] {
 }
 
 /** A typical-looking (but synthetic) yield curve. */
+/** Synthetic DEMO curves: ~2 years of business days, a random walk around a plausible curve. */
 export function yieldCurve(): YieldCurve[] {
   const pts = [['1M', 1 / 12, 4.3], ['3M', 0.25, 4.25], ['6M', 0.5, 4.15], ['1Y', 1, 4.0], ['2Y', 2, 3.85], ['3Y', 3, 3.8], ['5Y', 5, 3.9], ['7Y', 7, 4.05], ['10Y', 10, 4.2], ['20Y', 20, 4.6], ['30Y', 30, 4.65]] as const;
-  const today = new Date().toISOString().slice(0, 10);
-  return [{ date: today, points: pts.map(([tenor, t, y]) => ({ tenor, t, y })) }];
+  const r = rng('curve');
+  const out: YieldCurve[] = [];
+  let level = 0, slope = 0;
+  const d = new Date();
+  for (let i = 0; out.length < 500 && i < 800; i++) {
+    const day = new Date(d.getTime() - i * 864e5);
+    if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+    out.push({ date: day.toISOString().slice(0, 10), points: pts.map(([tenor, t, y]) => ({ tenor, t, y: +(y + level + slope * Math.min(t, 10) / 10).toFixed(3) })) });
+    // walk backwards in time: shocks to the level and the slope of the curve
+    level += (r() - 0.5) * 0.06; slope += (r() - 0.5) * 0.04;
+  }
+  return out;
 }
 
 export function macroSeries(id: string): SeriesPoint[] {
