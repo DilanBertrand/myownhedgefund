@@ -114,7 +114,7 @@ export function CommandBar() {
   }
 
   return (
-    <div className="relative flex-1 max-w-[640px] min-w-0">
+    <div className="relative flex-1 max-w-[640px] min-w-0 order-last basis-full sm:order-none sm:basis-auto">
       <div className={clsx('flex items-center gap-1.5 bg-ink border rounded px-2 h-[26px]', open ? 'border-accent/70' : 'border-line')}>
         <span className="text-accent num text-[11px] shrink-0">&gt;</span>
         <input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}

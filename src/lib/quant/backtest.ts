@@ -117,7 +117,9 @@ export function runBacktest(inp: BacktestInput): BacktestResult {
         trades.push({ date: inp.dates[i], action: 'REBAL', price: NaN });
       }
       rets.push(r - c);
-      benchRets.push(ar.reduce((s, x) => s + x, 0) / k); // equal-weight, never rebalanced approx
+      // Benchmark: the same assets bought in equal amounts on day one and never touched.
+      const bh = (i: number) => inp.prices.reduce((s, p) => s + p[i] / p[0], 0) / k;
+      benchRets.push(bh(i) / bh(i - 1) - 1);
     }
     const equity = [1];
     rets.forEach((r) => equity.push(equity[equity.length - 1] * (1 + r)));

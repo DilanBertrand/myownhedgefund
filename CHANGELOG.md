@@ -55,3 +55,14 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 - **Binance futures (fapi.binance.com) is geo-blocked in the US/UK and has no public mirror** → FUND shows a clear error with the reason instead of invented numbers.
 - When Binance spot is unreachable and DEMO fallback is on, DEPTH shows a synthetic book badged DEMO (no trade tape).
 - DEMO macro series now use realistic levels per indicator (e.g. payrolls ~160k thousand, WTI ~$60) instead of one generic scale.
+
+## Phase 5 — polish, tests, docs
+- 15 more unit tests (67 total): rebalancing maths, trading costs, momentum warm-up, analytic max-Sharpe portfolio, risk contributions, FX cross matrix, loan prepayment, APR→EAR, IRR, option-chain CSV/JSON import, third-Friday expiries, model skew.
+- Fixed: the rebalancing backtest's benchmark is now a true equal-weight buy & hold (was a daily-rebalanced average); loan/savings calculators showed negative payments.
+- Phone layout: command bar gets its own row, secondary header buttons hide on small screens, footer disclaimer wraps.
+- DEMO crypto prices start from believable levels; crypto quotes fall back to labelled DEMO like stocks do.
+- Plain-language README: setup, where to get every free key, CORS-proxy worker snippet, GitHub Pages deployment.
+
+### Problems & workarounds
+- No GitHub repository or token was available in the build environment, so commits were made locally and the deployment workflow is ready to run on first push.
+- The build environment's network blocks every market-data host, so live API responses could not be tested end-to-end; adapters follow each provider's documented response format, and all screens were checked with DEMO data in a real browser.
