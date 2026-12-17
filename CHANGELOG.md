@@ -66,3 +66,8 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 ### Problems & workarounds
 - No GitHub repository or token was available in the build environment, so commits were made locally and the deployment workflow is ready to run on first push.
 - The build environment's network blocks every market-data host, so live API responses could not be tested end-to-end; adapters follow each provider's documented response format, and all screens were checked with DEMO data in a real browser.
+
+## Live-data check (deployed site, no keys)
+- Verified in a real browser against the deployed site: Binance mirror (prices, candles), CoinGecko, Frankfurter/ECB (FX, DXY, gold proxy), mempool.space all answer with CORS allowed.
+- **Treasury's daily yield-curve CSV does not send CORS headers**, so the browser blocks it. Without a key, `YCRV`/`SPRD`/`US10Y` show a clear "blocked by the browser" error (never fake numbers). They work with an Alpha Vantage key, or a FRED key plus a CORS proxy.
+- api.binance.com is geo-blocked from some networks; the app falls back to the data-api.binance.vision mirror automatically.

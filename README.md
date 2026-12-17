@@ -157,5 +157,6 @@ See `CHANGELOG.md` for what was built in each phase and the workarounds for sour
 - **Binance:**
   - Binance blocks some countries. The app automatically uses Binance's public data mirror.
   - Futures funding rates (`FUND`) may still be unavailable where you are.
+- **Yield curve:** Treasury's free curve file blocks browsers. Add an Alpha Vantage key (or FRED key + proxy) to see `YCRV`, `SPRD` and `US10Y`.
 - **Calendar:** free providers have no economic calendar that works from a browser, so `ECAL` shows *estimated* release dates, clearly labelled.
 - **Options:** no free option-chain API works from a browser without a key. Use Tradier, import a CSV, or explore the labelled MODEL chain.
