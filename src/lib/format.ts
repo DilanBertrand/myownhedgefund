@@ -45,7 +45,7 @@ export function heatColor(pct?: number, scale = 0.05): string {
   if (!isNum(pct)) return 'transparent';
   const t = Math.max(-1, Math.min(1, pct / scale));
   const a = 0.12 + Math.abs(t) * 0.55;
-  return t >= 0 ? `rgba(16, 185, 129, ${a})` : `rgba(239, 68, 68, ${a})`;
+  return t >= 0 ? `rgba(77,163,255, ${a})` : `rgba(148,163,184, ${a})`;
 }
 
 export function fmtTime(ms?: number): string {

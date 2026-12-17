@@ -194,7 +194,7 @@ function RiskTabs({ tab, rows, total }: { tab: Tab; rows: Row[]; total: number }
     <div className="flex gap-2 items-center text-[10px] text-muted flex-wrap">
       <span>Based on {model.port.length} daily returns ({A!.dates[0]} → {A!.dates[A!.dates.length - 1]}), using today's weights.</span>
       {demoHist && <Badge tone="demo" title="Some histories are DEMO data">DEMO history</Badge>}
-      {failed.length > 0 && <span className="text-amber-300">No history for {failed.join(', ')} — excluded.</span>}
+      {failed.length > 0 && <span className="text-sky-300">No history for {failed.join(', ')} — excluded.</span>}
     </div>
   );
   if (tab === 'risk') return <><span>{head}</span><RiskView m={model} total={total} conf={conf} setConf={setConf} rf={rf} dates={A!.dates} /></>;

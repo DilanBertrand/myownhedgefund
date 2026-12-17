@@ -38,7 +38,7 @@ function KeyStep({ s, n }: { s: Step; n: number }) {
         <Input type="password" value={key} onChange={(e) => setKey(s.id, e.target.value)} placeholder="Paste your key here" autoComplete="off" spellCheck={false} className="flex-1 min-w-0" />
         <Btn onClick={test} disabled={!key || busy}>{busy ? 'Checking…' : 'Check it works'}</Btn>
       </div>
-      {res && <div className={`text-[12px] ${res.ok ? 'text-up' : 'text-red-300'}`}>{res.ok ? '✓ ' : '✗ '}{res.msg}</div>}
+      {res && <div className={`text-[12px] ${res.ok ? 'text-up' : 'text-slate-300'}`}>{res.ok ? '✓ ' : '✗ '}{res.msg}</div>}
     </div>
   );
 }
@@ -48,11 +48,11 @@ export function KeySetup() {
   const have = STEPS.filter((s) => keys[s.id]).length;
   const [open, setOpen] = useState(true);
   return (
-    <section className="rounded-xl border border-amber-700/40 bg-amber-950/10 p-4 space-y-3">
+    <section className="rounded-xl border border-sky-700/40 bg-sky-950/10 p-4 space-y-3">
       <div className="flex items-start gap-3">
         <div className="flex-1">
           <h2 className="text-[15px] text-white font-semibold">{have === 0 ? 'Step 1: switch on real data (free, about 3 minutes)' : have < STEPS.length ? 'Nice — one more optional step' : 'Real data is switched on ✓'}</h2>
-          <p className="text-[12px] text-zinc-300 mt-0.5">Right now stock prices on this site are <b className="text-fuchsia-300">DEMO (made-up) numbers</b>. A “key” is just a free password from a data company that lets this site fetch real prices for you. It is stored only in <i>your</i> browser — never sent to anyone else.</p>
+          <p className="text-[12px] text-zinc-300 mt-0.5">Right now stock prices on this site are <b className="text-sky-300">DEMO (made-up) numbers</b>. A “key” is just a free password from a data company that lets this site fetch real prices for you. It is stored only in <i>your</i> browser — never sent to anyone else.</p>
         </div>
         <Btn size="xs" variant="ghost" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show steps'}</Btn>
       </div>

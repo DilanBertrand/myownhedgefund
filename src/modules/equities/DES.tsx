@@ -102,7 +102,7 @@ function RangeBar({ m, price }: { m: Metrics; price?: number }) {
   return (
     <div className="px-1">
       <div className="flex justify-between text-[10px] text-muted"><span>52w low {fmtPrice(m.low52)}</span><span>52-week range</span><span>52w high {fmtPrice(m.high52)}</span></div>
-      <div className="relative h-1.5 rounded bg-gradient-to-r from-red-900 via-zinc-700 to-emerald-900 mt-0.5">
+      <div className="relative h-1.5 rounded bg-gradient-to-r from-slate-900 via-zinc-700 to-sky-900 mt-0.5">
         <div className="absolute -top-1 w-0.5 h-3.5 bg-accent" style={{ left: `${pos * 100}%` }} />
       </div>
     </div>

@@ -52,7 +52,7 @@ function KeyRow({ p }: { p: ProviderInfo }) {
         <Btn size="xs" onClick={test} disabled={!key || busy}>{busy ? 'Testing…' : 'Test'}</Btn>
         {key && <Btn size="xs" variant="ghost" onClick={() => { setKey(p.id, ''); setStatus(null); }}>Clear</Btn>}
       </div>
-      {status && <div className={`text-[11px] ${status.ok ? 'text-up' : 'text-red-300'}`}>{status.ok ? '✓ ' : '✗ '}{status.msg}</div>}
+      {status && <div className={`text-[11px] ${status.ok ? 'text-up' : 'text-slate-300'}`}>{status.ok ? '✓ ' : '✗ '}{status.msg}</div>}
     </div>
   );
 }

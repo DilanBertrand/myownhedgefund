@@ -33,7 +33,7 @@ export function Info({ id, className }: { id: string; className?: string }) {
             <span className="text-[9px] uppercase tracking-wider text-muted">{term.category}</span>
           </div>
           <p>{term.what}</p>
-          <div><span className="text-[10px] uppercase text-emerald-400/80 tracking-wide">How to read it · </span>{term.read}</div>
+          <div><span className="text-[10px] uppercase text-sky-400/80 tracking-wide">How to read it · </span>{term.read}</div>
           <div className="text-zinc-400"><span className="text-[10px] uppercase text-sky-400/80 tracking-wide">Example · </span>{term.example}</div>
           <button className="text-[11px] text-accent hover:underline" onClick={() => { setOpen(false); openGlossary(id); }}>Open in glossary →</button>
         </div>
@@ -79,7 +79,7 @@ export function Steps({ steps, title = 'How this is calculated', defaultOpen }: 
   const isOpen = open ?? defaultOpen ?? learn;
   return (
     <div className="border border-line rounded">
-      <button onClick={() => setOpen(!isOpen)} className="w-full flex items-center justify-between px-2 py-1 text-[10px] uppercase tracking-wider text-emerald-300/90 hover:bg-panel2">
+      <button onClick={() => setOpen(!isOpen)} className="w-full flex items-center justify-between px-2 py-1 text-[10px] uppercase tracking-wider text-sky-300/90 hover:bg-panel2">
         <span>∑ {title}</span><span>{isOpen ? '▾' : '▸'}</span>
       </button>
       {isOpen && (

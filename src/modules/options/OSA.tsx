@@ -105,7 +105,7 @@ export default function OSA() {
             <ReferenceLine y={0} stroke="#4b5a6a" />
             <ReferenceLine x={S} stroke={RC.colors[0]} strokeDasharray="3 3" label={{ value: 'now', fill: RC.colors[0], fontSize: 10, position: 'top' }} />
             {an.breakevens.map((b) => <ReferenceLine key={b} x={b} stroke="#a1a1aa" strokeDasharray="2 4" />)}
-            <Area dataKey="profit" stroke="none" fill="rgba(16,185,129,0.15)" legendType="none" isAnimationActive={false} />
+            <Area dataKey="profit" stroke="none" fill="rgba(77,163,255,0.15)" legendType="none" isAnimationActive={false} />
             <Area dataKey="loss" stroke="none" fill="rgba(244,63,94,0.15)" legendType="none" isAnimationActive={false} />
             <Line dataKey="Expiry" stroke={RC.colors[0]} dot={false} strokeWidth={2} isAnimationActive={false} />
             <Line dataKey="Today" stroke={RC.colors[1]} dot={false} strokeWidth={1.5} isAnimationActive={false} />

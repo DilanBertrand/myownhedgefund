@@ -6,7 +6,7 @@ export function MoodGauge({ value, label, sub }: { value: number; label: string;
   return (
     <div aria-label={`Market mood: ${label}`}>
       <div className="text-[20px] font-semibold text-white">{label}</div>
-      <div className="relative h-2 mt-3 rounded-sm bg-gradient-to-r from-red-500/50 via-zinc-500/40 to-emerald-500/50">
+      <div className="relative h-2 mt-3 rounded-sm bg-gradient-to-r from-slate-500/50 via-zinc-500/40 to-sky-500/50">
         <div className="absolute -top-1 w-0.5 h-4 bg-white" style={{ left: `calc(${v * 100}% - 1px)` }} />
       </div>
       <div className="flex justify-between text-[10px] text-zinc-500 mt-1"><span>Fear</span><span>Greed</span></div>
@@ -18,7 +18,7 @@ export function MoodGauge({ value, label, sub }: { value: number; label: string;
 /** Circular checklist score, 0..100. */
 export function ScoreRing({ score, size = 96, label }: { score: number; size?: number; label: string }) {
   const r = 44, C = 2 * Math.PI * r, pct = Math.max(0, Math.min(100, score));
-  const col = pct >= 70 ? '#10b981' : pct >= 45 ? '#7c9cc4' : '#d19a3a';
+  const col = pct >= 70 ? '#4da3ff' : pct >= 45 ? '#7c9cc4' : '#94a3b8';
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">

@@ -105,7 +105,7 @@ export function PanelFrame({ panel }: { panel: PanelState }) {
           )}
           <button className="text-[10px] text-muted hover:text-accent" title="Export panel as PNG image" onClick={() => downloadPng(`${label}-${stamp()}`, bodyRef.current)}>PNG</button>
           <button className="text-muted hover:text-white text-[12px] leading-none" title={maximizedId === panel.id ? 'Restore' : 'Maximise'} onClick={() => toggleMax(panel.id)}>{maximizedId === panel.id ? '❐' : '□'}</button>
-          <button className="text-muted hover:text-red-400 text-[14px] leading-none" title="Close panel" onClick={() => closePanel(panel.id)}>×</button>
+          <button className="text-muted hover:text-slate-400 text-[14px] leading-none" title="Close panel" onClick={() => closePanel(panel.id)}>×</button>
         </div>
       </div>
       <div ref={bodyRef} className="flex-1 min-h-0 overflow-auto bg-panel">

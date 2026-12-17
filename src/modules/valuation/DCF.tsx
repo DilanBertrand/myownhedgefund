@@ -137,7 +137,7 @@ function DcfView({ base, a, set, reset, symbol, badges, demo }: { base: Base; a:
                     {row.vals.map((v, j) => {
                       const u = base.price && isNum(v) ? v / base.price - 1 : undefined;
                       const center = row.w === W && j === 2;
-                      return <td key={j} className={`px-1 text-right ${center ? 'outline outline-1 outline-accent' : ''}`} style={{ background: isNum(u) ? (u >= 0 ? `rgba(16,185,129,${Math.min(0.5, Math.abs(u))})` : `rgba(244,63,94,${Math.min(0.5, Math.abs(u))})`) : undefined }}>{isNum(v) ? fmtPrice(v) : 'n/a'}</td>;
+                      return <td key={j} className={`px-1 text-right ${center ? 'outline outline-1 outline-accent' : ''}`} style={{ background: isNum(u) ? (u >= 0 ? `rgba(77,163,255,${Math.min(0.5, Math.abs(u))})` : `rgba(244,63,94,${Math.min(0.5, Math.abs(u))})`) : undefined }}>{isNum(v) ? fmtPrice(v) : 'n/a'}</td>;
                     })}
                   </tr>))}
                 </tbody>

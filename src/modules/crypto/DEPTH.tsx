@@ -123,7 +123,7 @@ export default function DEPTH() {
             <Tooltip {...RC.tooltip} labelFormatter={(v) => fmtPrice(v as number)} formatter={(v: number) => v.toFixed(4)} />
             <ReferenceLine x={m.mid} stroke="#7d8a99" strokeDasharray="3 3" />
             <Area type="stepAfter" dataKey="bid" stroke="#22c55e" fill="rgba(34,197,94,0.2)" isAnimationActive={false} connectNulls={false} />
-            <Area type="stepBefore" dataKey="ask" stroke="#ef4444" fill="rgba(239,68,68,0.2)" isAnimationActive={false} connectNulls={false} />
+            <Area type="stepBefore" dataKey="ask" stroke="#94a3b8" fill="rgba(148,163,184,0.2)" isAnimationActive={false} connectNulls={false} />
           </AreaChart>
         </ResponsiveContainer>
       </ChartBox>

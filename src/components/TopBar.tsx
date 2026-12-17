@@ -12,8 +12,8 @@ function marketStatus(now: Date) {
   const d = ny.getDay(), m = ny.getHours() * 60 + ny.getMinutes();
   if (d === 0 || d === 6) return { label: 'US MKT CLOSED', color: 'text-zinc-500' };
   if (m >= 570 && m < 960) return { label: 'US MKT OPEN', color: 'text-up' };
-  if (m >= 240 && m < 570) return { label: 'PRE-MARKET', color: 'text-amber-300' };
-  if (m >= 960 && m < 1200) return { label: 'AFTER-HOURS', color: 'text-amber-300' };
+  if (m >= 240 && m < 570) return { label: 'PRE-MARKET', color: 'text-sky-300' };
+  if (m >= 960 && m < 1200) return { label: 'AFTER-HOURS', color: 'text-sky-300' };
   return { label: 'US MKT CLOSED', color: 'text-zinc-500' };
 }
 
@@ -50,7 +50,7 @@ function LayoutsMenu() {
           {saved.map((l) => (
             <div key={l.name} className="flex items-center justify-between px-1">
               <button className="hover:text-accent" onClick={() => { loadLayout(l.name); setOpen(false); }}>{l.name}</button>
-              <button className="text-muted hover:text-red-400" onClick={() => deleteLayout(l.name)} title="Delete">×</button>
+              <button className="text-muted hover:text-slate-400" onClick={() => deleteLayout(l.name)} title="Delete">×</button>
             </div>
           ))}
           <div className="flex gap-1">
@@ -72,7 +72,7 @@ export function TopBar() {
   return (
     <header className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 px-2 py-1 sm:py-0 sm:h-[34px] border-b border-line bg-[#0a0e13]">
       <div className="flex items-center gap-1.5 shrink-0" title="Terminal">
-        <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#111821" /><path d="M6 22l6-7 5 4 9-11" stroke="#ffb000" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#111821" /><path d="M6 22l6-7 5 4 9-11" stroke="#4da3ff" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
         <button onClick={() => setView('home')} className="font-bold tracking-[0.2em] text-accent text-[12px] hidden sm:inline" title="Home">TERMINAL</button>
       </div>
       <CommandBar />

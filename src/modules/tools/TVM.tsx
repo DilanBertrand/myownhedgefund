@@ -124,7 +124,7 @@ function Save() {
             <YAxis {...RC.axis} width={56} tickFormatter={(v) => fmtMoney(v, 0)} />
             <Tooltip {...RC.tooltip} formatter={(v: number) => fmtMoney(v)} labelFormatter={(v) => `Year ${v}`} />
             <Legend wrapperStyle={{ fontSize: 10 }} />
-            <Area dataKey="Value" stroke={RC.colors[0]} fill="rgba(255,176,0,0.15)" />
+            <Area dataKey="Value" stroke={RC.colors[0]} fill="rgba(77,163,255,0.15)" />
             <Area dataKey="Contributions" stroke={RC.colors[1]} fill="rgba(34,211,238,0.12)" />
             <Area dataKey="In today's money" stroke={RC.colors[2]} fill="none" strokeDasharray="4 3" />
           </AreaChart>

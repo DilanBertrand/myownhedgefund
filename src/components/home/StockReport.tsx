@@ -17,7 +17,7 @@ import { useUser } from '../../store/user';
 import { useNav } from '../../store/nav';
 import { useWorkspace } from '../../store/workspace';
 
-const TONE: Record<Tone, string> = { good: 'bg-emerald-500/15 text-emerald-300 border-emerald-600/40', ok: 'bg-sky-500/10 text-sky-300 border-sky-700/40', warn: 'bg-amber-500/15 text-amber-300 border-amber-600/40', na: 'bg-zinc-700/20 text-zinc-300 border-zinc-600/40' };
+const TONE: Record<Tone, string> = { good: 'bg-sky-500/15 text-sky-300 border-sky-600/40', ok: 'bg-sky-500/10 text-sky-300 border-sky-700/40', warn: 'bg-sky-500/15 text-sky-300 border-sky-600/40', na: 'bg-zinc-700/20 text-zinc-300 border-zinc-600/40' };
 type R = '1M' | '6M' | '1Y' | '5Y';
 
 export function StockReport({ sec }: { sec: Security }) {
@@ -60,21 +60,21 @@ export function StockReport({ sec }: { sec: Security }) {
         <div className="text-right">
           {quote ? <><div className={clsx("num text-[38px] font-bold text-white leading-none", quote.change > 0 ? "glow-up" : quote.change < 0 ? "glow-down" : "")}>{fmtPrice(quote.price)}</div>
             <div className={clsx('num text-[13px]', signClass(quote.change))}>{quote.change >= 0 ? '▲' : '▼'} {fmtPrice(Math.abs(quote.change))} ({fmtPct(quote.changePct, 2, true)}) today</div></>
-            : q.error ? <span className="text-[12px] text-red-300">No price</span> : <div className="skeleton w-24 h-8" />}
+            : q.error ? <span className="text-[12px] text-slate-300">No price</span> : <div className="skeleton w-24 h-8" />}
         </div>
       </header>
-      {anyDemo && <div className="text-[12px] rounded border border-fuchsia-700/50 bg-fuchsia-950/30 text-fuchsia-200 px-3 py-1.5"><Badge tone="demo">DEMO</Badge> These numbers are made up. Add your free key on the Home page to see the real ones.</div>}
+      {anyDemo && <div className="text-[12px] rounded border border-sky-700/50 bg-sky-950/30 text-sky-200 px-3 py-1.5"><Badge tone="demo">DEMO</Badge> These numbers are made up. Add your free key on the Home page to see the real ones.</div>}
       {!!q.error && !q.data && <DataState error={q.error} onRetry={q.reload} what={`price for ${sec.symbol}`} />}
 
       <section className="glass p-4 space-y-2 rise">
         <div className="flex items-center"><h2 className="text-[13px] text-zinc-300 font-semibold">Price history</h2>
           <div className="ml-auto flex gap-2 items-center"><Tabs value={ctype} onChange={setCtype} options={[{ value: 'area', label: 'Line' }, { value: 'candle', label: 'Candles' }]} /><Btn size="xs" variant={ma ? 'primary' : 'default'} onClick={() => setMa(!ma)} title="Show the 50-day (cyan) and 200-day (pink) average price lines">Trend lines</Btn><Tabs value={range} onChange={setRange} options={(['1M', '6M', '1Y', '5Y'] as R[]).map((r) => ({ value: r, label: r }))} /></div></div>
         <div className="h-[300px]">
-          {candles.data ? <PriceChart key={ctype} candles={candles.data.data} type={ctype} showVolume={false} overlays={ma ? [{ id: 'sma50', values: sma(candles.data.data.map((k) => k.close), 50), color: '#22d3ee', width: 1.5, title: '50-day' }, { id: 'sma200', values: sma(candles.data.data.map((k) => k.close), 200), color: '#e879f9', width: 1.5, title: '200-day' }] : []} />
+          {candles.data ? <PriceChart key={ctype} candles={candles.data.data} type={ctype} showVolume={false} overlays={ma ? [{ id: 'sma50', values: sma(candles.data.data.map((k) => k.close), 50), color: '#7cc4ff', width: 1.5, title: '50-day' }, { id: 'sma200', values: sma(candles.data.data.map((k) => k.close), 200), color: '#c9d4e3', width: 1.5, title: '200-day' }] : []} />
             : candles.error ? <DataState error={candles.error} onRetry={candles.reload} what="price history" /> : <Skeleton rows={6} />}
         </div>
         {candles.data && candles.data.data.length > 1 && (() => { const c = candles.data.data, ch = c[c.length - 1].close / c[0].close - 1;
-          return <p className="text-[12px] text-zinc-300">Over the last {range === '1M' ? 'month' : range === '6M' ? '6 months' : range === '1Y' ? 'year' : '5 years'} the price {ch >= 0 ? 'rose' : 'fell'} <b className={signClass(ch)}>{fmtPct(Math.abs(ch), 1)}</b>. {candles.data.meta.demo && <b className="text-fuchsia-300">(DEMO data)</b>}</p>; })()}
+          return <p className="text-[12px] text-zinc-300">Over the last {range === '1M' ? 'month' : range === '6M' ? '6 months' : range === '1Y' ? 'year' : '5 years'} the price {ch >= 0 ? 'rose' : 'fell'} <b className={signClass(ch)}>{fmtPct(Math.abs(ch), 1)}</b>. {candles.data.meta.demo && <b className="text-sky-300">(DEMO data)</b>}</p>; })()}
       </section>
 
       {isEq && (

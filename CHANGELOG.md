@@ -88,3 +88,6 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 
 ## Home "sober" pass
 The previous neon/aurora/waves look was rejected as too game-like. Home is now flat: dark neutral panels, thin borders, no glow, no animated background, plain mood bar and score ring, muted chart palette.
+
+## Blue/black/grey/white palette
+All amber/green/red/rainbow colours replaced app-wide: blue = accent and gains, slate grey = losses (arrows and signs carry direction), white text, dark blue-black surfaces. Home gained a hero banner and blue-tinted cards.

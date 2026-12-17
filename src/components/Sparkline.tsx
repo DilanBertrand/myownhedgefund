@@ -5,7 +5,7 @@ export function Sparkline({ data, width = 80, height = 20, color }: { data: numb
   const min = Math.min(...d), max = Math.max(...d);
   const span = max - min || 1;
   const pts = d.map((v, i) => `${((i / (d.length - 1)) * width).toFixed(1)},${(height - 1 - ((v - min) / span) * (height - 2)).toFixed(1)}`).join(' ');
-  const c = color ?? (d[d.length - 1] >= d[0] ? '#10b981' : '#ef4444');
+  const c = color ?? (d[d.length - 1] >= d[0] ? '#4da3ff' : '#94a3b8');
   return (
     <svg width={width} height={height} className="block" aria-hidden="true">
       <polyline points={pts} fill="none" stroke={c} strokeWidth={1.2} strokeLinejoin="round" />

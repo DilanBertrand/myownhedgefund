@@ -27,7 +27,7 @@ export function ChainSource({ symbol, res }: { symbol: string; res: ChainResult 
         ])}>Template</Btn>
         {res.mode === 'import' && <Btn size="xs" variant="ghost" onClick={() => clearImported(symbol)}>Clear import</Btn>}
       </span>
-      {err && <div className="w-full text-red-300">{err}</div>}
+      {err && <div className="w-full text-slate-300">{err}</div>}
     </div>
   );
 }

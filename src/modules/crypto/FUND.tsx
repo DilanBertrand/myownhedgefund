@@ -60,7 +60,7 @@ export default function FUND() {
               <YAxis {...RC.axis} width={50} tickFormatter={(v) => `${v.toFixed(3)}%`} />
               <Tooltip {...RC.tooltip} formatter={(v: number) => `${v.toFixed(4)}%`} />
               <ReferenceLine y={0.01} stroke="#7d8a99" strokeDasharray="3 3" label={{ value: 'baseline 0.01%', fill: '#7d8a99', fontSize: 9, position: 'insideTopRight' }} />
-              <Bar dataKey="r" isAnimationActive={false}>{h.map((x, i) => <Cell key={i} fill={x.r >= 0 ? '#22c55e' : '#ef4444'} />)}</Bar>
+              <Bar dataKey="r" isAnimationActive={false}>{h.map((x, i) => <Cell key={i} fill={x.r >= 0 ? '#22c55e' : '#94a3b8'} />)}</Bar>
             </BarChart>
           </ResponsiveContainer>
         ) : hist.error ? <DataState error={hist.error} onRetry={hist.reload} /> : <Skeleton rows={5} />}

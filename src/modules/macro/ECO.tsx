@@ -47,7 +47,7 @@ export default function ECO() {
 
   return (
     <div className="p-2 space-y-2">
-      {anyDemo && <div className="text-[11px] text-fuchsia-200 border border-fuchsia-700/50 bg-fuchsia-950/30 rounded p-1.5"><Badge tone="demo">DEMO</Badge> Some series are synthetic. Real data needs a free Alpha Vantage key (CPI, unemployment, Fed funds, GDP, payrolls, retail, oil) or a FRED key + CORS proxy (all, incl. M2).</div>}
+      {anyDemo && <div className="text-[11px] text-sky-200 border border-sky-700/50 bg-sky-950/30 rounded p-1.5"><Badge tone="demo">DEMO</Badge> Some series are synthetic. Real data needs a free Alpha Vantage key (CPI, unemployment, Fed funds, GDP, payrolls, retail, oil) or a FRED key + CORS proxy (all, incl. M2).</div>}
       <Summary lines={summary} />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
         {all.map(({ d, s }) => {

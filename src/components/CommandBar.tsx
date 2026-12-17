@@ -140,7 +140,7 @@ export function CommandBar() {
               {it.type === 'run' && <><span className="num text-accent shrink-0">↵ {it.label}</span><span className="text-[11px] text-muted truncate">{it.sub}</span></>}
               {it.type === 'fn' && <><span className="num text-accent w-14 shrink-0">{it.fn.code}</span><span className="text-zinc-200 shrink-0">{it.fn.name}</span><span className="text-[11px] text-muted truncate">{it.reason ? `${it.reason} · ` : ''}{it.fn.desc}</span></>}
               {it.type === 'sec' && <><span className="num text-zinc-100 w-20 shrink-0">{it.r.symbol}</span><span className="text-[10px] uppercase text-sky-400 w-12 shrink-0">{it.r.kind}</span><span className="text-[11px] text-muted truncate">{it.r.name}{it.r.exchange ? ` · ${it.r.exchange}` : ''}</span></>}
-              {it.type === 'term' && <><span className="text-[10px] uppercase text-emerald-400 w-14 shrink-0">Glossary</span><span className="text-zinc-200 shrink-0">{it.label}</span><span className="text-[11px] text-muted truncate">{it.sub}</span></>}
+              {it.type === 'term' && <><span className="text-[10px] uppercase text-sky-400 w-14 shrink-0">Glossary</span><span className="text-zinc-200 shrink-0">{it.label}</span><span className="text-[11px] text-muted truncate">{it.sub}</span></>}
             </button>
           ))}
           <div className="px-2 py-1 text-[10px] text-zinc-500 flex gap-3"><span>↵ open</span><span>⇧↵ new panel</span><span>↑↓ select</span><span>Tab complete ticker</span><span>F1 help</span></div>

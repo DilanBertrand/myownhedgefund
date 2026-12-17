@@ -71,7 +71,7 @@ export default function W() {
     { key: 'last', label: 'Last', value: (r) => r.price, render: (r) => <span className={clsx(flash.current[r.sec.symbol] === 'up' && 'flash-up', flash.current[r.sec.symbol] === 'down' && 'flash-down')} key={r.price}>{r.err ? <span className="text-zinc-600" title={r.err}>n/a</span> : fmtPrice(r.price)}</span> },
     { key: 'chg', label: 'Chg %', value: (r) => r.pct, bg: (r) => heatColor(r.pct, 0.04), render: (r) => <span className={signClass(r.pct)}>{fmtPct(r.pct, 2, true)}</span> },
     { key: 'spark', label: '1M', value: () => '', render: (r) => <Spark sec={r.sec} />, align: 'center' },
-    { key: 'x', label: '', value: () => '', render: (r) => <button className="text-zinc-600 hover:text-red-400" title="Remove" onClick={(e) => { e.stopPropagation(); removeFromWatchlist(list.id, r.sec.symbol); }}>×</button>, width: 14 },
+    { key: 'x', label: '', value: () => '', render: (r) => <button className="text-zinc-600 hover:text-slate-400" title="Remove" onClick={(e) => { e.stopPropagation(); removeFromWatchlist(list.id, r.sec.symbol); }}>×</button>, width: 14 },
   ];
 
   const doAdd = () => {

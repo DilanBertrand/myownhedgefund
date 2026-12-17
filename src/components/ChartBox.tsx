@@ -23,6 +23,6 @@ export function ChartBox({ title, info, children, height = 220, right, name }: {
 export const RC = {
   grid: '#1b2530',
   axis: { stroke: '#4b5a6a', fontSize: 10, tick: { fill: '#7d8a99' } },
-  tooltip: { contentStyle: { background: '#0e141b', border: '1px solid #3a4756', fontSize: 11, borderRadius: 4 }, labelStyle: { color: '#ffb000' }, itemStyle: { padding: 0 } },
-  colors: ['#ffb000', '#22d3ee', '#e879f9', '#a3e635', '#f97316', '#60a5fa', '#f43f5e', '#34d399', '#c084fc', '#facc15'],
+  tooltip: { contentStyle: { background: '#0e141b', border: '1px solid #3a4756', fontSize: 11, borderRadius: 4 }, labelStyle: { color: '#4da3ff' }, itemStyle: { padding: 0 } },
+  colors: ['#4da3ff', '#7cc4ff', '#c9d4e3', '#2f6fd6', '#9aa7b8', '#60a5fa', '#f43f5e', '#34d399', '#c084fc', '#e8eef7'],
 };

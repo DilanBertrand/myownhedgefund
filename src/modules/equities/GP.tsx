@@ -92,22 +92,22 @@ function ChartBody({ candles: initial, meta, ind, type, symbol, kind, interval, 
   const overlays = useMemo<Overlay[]>(() => {
     const o: Overlay[] = [];
     if (ind.includes('sma20')) o.push({ id: 'sma20', values: sma(closes, 20), color: '#60a5fa', title: 'SMA20' });
-    if (ind.includes('sma50')) o.push({ id: 'sma50', values: sma(closes, 50), color: '#22d3ee', title: 'SMA50' });
-    if (ind.includes('sma200')) o.push({ id: 'sma200', values: sma(closes, 200), color: '#e879f9', title: 'SMA200', width: 2 });
-    if (ind.includes('ema20')) o.push({ id: 'ema20', values: ema(closes, 20), color: '#facc15', title: 'EMA20' });
+    if (ind.includes('sma50')) o.push({ id: 'sma50', values: sma(closes, 50), color: '#7cc4ff', title: 'SMA50' });
+    if (ind.includes('sma200')) o.push({ id: 'sma200', values: sma(closes, 200), color: '#c9d4e3', title: 'SMA200', width: 2 });
+    if (ind.includes('ema20')) o.push({ id: 'ema20', values: ema(closes, 20), color: '#e8eef7', title: 'EMA20' });
     if (ind.includes('bb')) {
       const b = bollinger(closes);
       o.push({ id: 'bbu', values: b.upper, color: '#94a3b8', dashed: true }, { id: 'bbm', values: b.mid, color: '#64748b', dashed: true }, { id: 'bbl', values: b.lower, color: '#94a3b8', dashed: true });
     }
-    if (ind.includes('vwap') && candles.some((c) => c.volume > 0)) o.push({ id: 'vwap', values: vwap(candles.map((c) => c.high), candles.map((c) => c.low), closes, candles.map((c) => c.volume)), color: '#f97316', title: 'VWAP' });
+    if (ind.includes('vwap') && candles.some((c) => c.volume > 0)) o.push({ id: 'vwap', values: vwap(candles.map((c) => c.high), candles.map((c) => c.low), closes, candles.map((c) => c.volume)), color: '#9aa7b8', title: 'VWAP' });
     return o;
   }, [ind, closes, candles]);
   const panes = useMemo<PaneDef[]>(() => {
     const p: PaneDef[] = [];
-    if (ind.includes('rsi')) p.push({ id: 'rsi', height: 80, lines: [{ id: 'rsi', values: rsi(closes), color: '#a78bfa', title: 'RSI' }], levels: [{ value: 70, color: '#ef4444' }, { value: 30, color: '#10b981' }] });
+    if (ind.includes('rsi')) p.push({ id: 'rsi', height: 80, lines: [{ id: 'rsi', values: rsi(closes), color: '#a78bfa', title: 'RSI' }], levels: [{ value: 70, color: '#94a3b8' }, { value: 30, color: '#4da3ff' }] });
     if (ind.includes('macd')) {
       const m = macd(closes);
-      p.push({ id: 'macd', height: 90, lines: [{ id: 'macd', values: m.macd, color: '#22d3ee', title: 'MACD' }, { id: 'sig', values: m.signal, color: '#f97316', title: 'Signal' }], histogram: { values: m.histogram, color: (v) => (v >= 0 ? 'rgba(16,185,129,.5)' : 'rgba(239,68,68,.5)') } });
+      p.push({ id: 'macd', height: 90, lines: [{ id: 'macd', values: m.macd, color: '#7cc4ff', title: 'MACD' }, { id: 'sig', values: m.signal, color: '#9aa7b8', title: 'Signal' }], histogram: { values: m.histogram, color: (v) => (v >= 0 ? 'rgba(77,163,255,.5)' : 'rgba(148,163,184,.5)') } });
     }
     return p;
   }, [ind, closes]);

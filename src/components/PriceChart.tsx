@@ -31,13 +31,13 @@ export function PriceChart({ candles, type = 'candle', overlays = [], panes = []
     const t = (c: Candle) => c.time as UTCTimestamp;
     let main: ISeriesApi<SeriesType>;
     if (type === 'candle') {
-      main = chart.addSeries(CandlestickSeries, { upColor: '#10b981', downColor: '#ef4444', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444' });
+      main = chart.addSeries(CandlestickSeries, { upColor: '#4da3ff', downColor: '#94a3b8', borderVisible: false, wickUpColor: '#4da3ff', wickDownColor: '#94a3b8' });
       main.setData(candles.map((c) => ({ time: t(c), open: c.open, high: c.high, low: c.low, close: c.close })));
     } else if (type === 'area') {
-      main = chart.addSeries(AreaSeries, { lineColor: '#ffb000', topColor: 'rgba(255,176,0,0.25)', bottomColor: 'rgba(255,176,0,0.01)', lineWidth: 2 });
+      main = chart.addSeries(AreaSeries, { lineColor: '#4da3ff', topColor: 'rgba(77,163,255,0.25)', bottomColor: 'rgba(77,163,255,0.01)', lineWidth: 2 });
       main.setData(candles.map((c) => ({ time: t(c), value: c.close })));
     } else {
-      main = chart.addSeries(LineSeries, { color: '#ffb000', lineWidth: 2 });
+      main = chart.addSeries(LineSeries, { color: '#4da3ff', lineWidth: 2 });
       main.setData(candles.map((c) => ({ time: t(c), value: c.close })));
     }
     const lineData = (vals: number[]) => candles.map((c, i) => (Number.isFinite(vals[i]) ? { time: t(c), value: vals[i] } : { time: t(c) as Time }));
@@ -48,7 +48,7 @@ export function PriceChart({ candles, type = 'candle', overlays = [], panes = []
     if (showVolume && candles.some((c) => c.volume > 0)) {
       const v = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false });
       v.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-      v.setData(candles.map((c) => ({ time: t(c), value: c.volume, color: c.close >= c.open ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.35)' })));
+      v.setData(candles.map((c) => ({ time: t(c), value: c.volume, color: c.close >= c.open ? 'rgba(77,163,255,0.35)' : 'rgba(148,163,184,0.35)' })));
     }
     panes.forEach((p, pi) => {
       const idx = pi + 1;

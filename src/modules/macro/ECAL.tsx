@@ -75,7 +75,7 @@ export default function ECAL() {
       <Tabs value={tab} onChange={setTab} options={[{ value: 'eco', label: 'Economic releases' }, { value: 'earn', label: 'Earnings (next 2 weeks)' }]} />
       {tab === 'eco' && (
         <>
-          {!live?.length && <div className="text-[11px] text-amber-200 border border-amber-700/50 bg-amber-950/20 rounded p-1.5"><Badge tone="warn">ESTIMATED</Badge> Dates follow each release's usual schedule (e.g. jobs report = first Friday) and can shift by a few days. Free providers don't offer an economic calendar from the browser; confirm on bls.gov/schedule and federalreserve.gov (FOMC meetings).</div>}
+          {!live?.length && <div className="text-[11px] text-sky-200 border border-sky-700/50 bg-sky-950/20 rounded p-1.5"><Badge tone="warn">ESTIMATED</Badge> Dates follow each release's usual schedule (e.g. jobs report = first Friday) and can shift by a few days. Free providers don't offer an economic calendar from the browser; confirm on bls.gov/schedule and federalreserve.gov (FOMC meetings).</div>}
           <Summary lines={[`Next high-impact release: ${events.find((e) => e.importance === 'high')?.event ?? '—'} on ${events.find((e) => e.importance === 'high')?.date ?? '—'}.`, 'Volatility often jumps around CPI, jobs and Fed days — options get pricier beforehand.']} />
           <DataTable csvName="economic-calendar" rows={events} rowKey={(e, i) => `${e.date}${e.event}${i}`} columns={[
             { key: 'date', label: 'Date', align: 'left', value: (e) => e.date, render: (e) => <span className="num">{e.date} <span className="text-muted">{new Date(e.date + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short' })}</span></span> },

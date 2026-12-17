@@ -57,7 +57,7 @@ export default function DDM() {
         <Tabs value={a.model} onChange={(v) => set({ model: v })} options={[{ value: 'gordon', label: 'Gordon growth' }, { value: 'two', label: 'Two-stage' }]} />
         <Btn size="xs" className="ml-auto" onClick={() => setOver({})}>Reset</Btn>
       </div>
-      {noDiv && <div className="text-[11px] text-amber-200 border border-amber-700/50 bg-amber-900/20 rounded p-2">{sec.symbol} pays no dividend in the data, so a DDM can't value it. Enter a dividend to experiment, or use DCF instead. Try a dividend payer like KO, PG, JNJ or XOM.</div>}
+      {noDiv && <div className="text-[11px] text-sky-200 border border-sky-700/50 bg-sky-900/20 rounded p-2">{sec.symbol} pays no dividend in the data, so a DDM can't value it. Enter a dividend to experiment, or use DCF instead. Try a dividend payer like KO, PG, JNJ or XOM.</div>}
       <div className="grid grid-cols-3 gap-2 border border-line rounded p-2">
         <Stat label="DDM value" info="ddm" value={isNum(value) ? fmtPrice(value) : 'n/a'} valueClass="text-accent text-[16px]" />
         <Stat label="Market price" value={fmtPrice(base.price)} />

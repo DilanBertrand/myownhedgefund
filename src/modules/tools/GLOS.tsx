@@ -37,7 +37,7 @@ export default function GLOS() {
               <h2 className="text-[16px] text-accent font-semibold">{term.term}</h2>
             </div>
             <p className="text-zinc-100">{term.what}</p>
-            <div><div className="text-[10px] uppercase tracking-wider text-emerald-400 mb-0.5">How to read it</div><p>{term.read}</p></div>
+            <div><div className="text-[10px] uppercase tracking-wider text-sky-400 mb-0.5">How to read it</div><p>{term.read}</p></div>
             <div><div className="text-[10px] uppercase tracking-wider text-sky-400 mb-0.5">Example</div><p className="text-zinc-300">{term.example}</p></div>
             {term.related.length > 0 && (
               <div><div className="text-[10px] uppercase tracking-wider text-muted mb-1">Related</div>

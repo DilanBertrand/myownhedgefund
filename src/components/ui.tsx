@@ -15,7 +15,7 @@ export const Btn = forwardRef<HTMLButtonElement, BtnProps>(function Btn({ classN
         variant === 'primary' && 'border-accent/60 bg-accent/15 text-accent hover:bg-accent/25',
         variant === 'default' && 'border-line bg-panel2 text-zinc-300 hover:border-zinc-500 hover:text-white',
         variant === 'ghost' && 'border-transparent text-muted hover:text-white',
-        variant === 'danger' && 'border-red-900 text-red-300 hover:bg-red-950',
+        variant === 'danger' && 'border-slate-900 text-slate-300 hover:bg-slate-950',
         className,
       )}
     />
@@ -109,9 +109,9 @@ export function Stat({ label, value, info, sub, className, valueClass }: { label
 export function Badge({ children, tone = 'default', title }: { children: ReactNode; tone?: 'default' | 'demo' | 'warn' | 'ok' | 'info'; title?: string }) {
   return (
     <span title={title} className={clsx('inline-flex items-center px-1 rounded text-[9px] font-bold uppercase tracking-wider border leading-[14px]',
-      tone === 'demo' && 'bg-fuchsia-600/25 text-fuchsia-200 border-fuchsia-500/60',
-      tone === 'warn' && 'bg-amber-600/20 text-amber-200 border-amber-600/50',
-      tone === 'ok' && 'bg-emerald-600/15 text-emerald-300 border-emerald-700/60',
+      tone === 'demo' && 'bg-sky-600/25 text-sky-200 border-sky-500/60',
+      tone === 'warn' && 'bg-sky-600/20 text-sky-200 border-sky-600/50',
+      tone === 'ok' && 'bg-sky-600/15 text-sky-300 border-sky-700/60',
       tone === 'info' && 'bg-sky-600/15 text-sky-300 border-sky-700/60',
       tone === 'default' && 'bg-panel2 text-muted border-line')}>
       {children}

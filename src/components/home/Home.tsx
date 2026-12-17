@@ -30,7 +30,7 @@ const PULSE: { sec: Security; label: string }[] = [
 ];
 
 const TOOLS: { fn: string; title: string; text: string; c: string }[] = [
-  { fn: 'DCF', title: 'Is it worth the price?', text: 'Value a company from its future cash — every step shown.', c: '255,176,0' },
+  { fn: 'DCF', title: 'Is it worth the price?', text: 'Value a company from its future cash — every step shown.', c: '77,163,255' },
   { fn: 'PORT', title: 'Portfolio risk', text: 'Worst-case losses, correlations and an efficient mix.', c: '34,211,238' },
   { fn: 'BT', title: 'Test an idea', text: 'See how a trading rule would have done in the past.', c: '232,121,249' },
   { fn: 'EQS', title: 'Find stocks', text: 'Screen 100 big US names by growth, value and dividends.', c: '163,230,53' },
@@ -59,9 +59,10 @@ function HomePage() {
   return (
     <div className="h-full overflow-auto home-bg relative" onMouseMove={track}>
       <div className="max-w-[1280px] mx-auto p-4 md:p-6 space-y-5 relative z-10">
-        <div className="rise">
+        <div className="hero p-5 md:p-7">
+          <div className="text-[10px] uppercase tracking-[0.2em] text-sky-300/80 mb-2">Your market overview</div>
           <div className="flex items-end gap-3 flex-wrap">
-            <h1 className="text-[22px] md:text-[26px] font-semibold leading-none text-white"><span>{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</span></h1>
+            <h1 className="text-[28px] md:text-[36px] font-semibold leading-none tracking-tight"><span className="grad-text">{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</span></h1>
             <span className="text-[12px] text-zinc-500 pb-1">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
           </div>
           <div className="mt-4"><StockSearch /></div>
@@ -82,7 +83,7 @@ function HomePage() {
             {TOOLS.map((t, i) => (
               <button key={t.fn} onClick={() => useWorkspace.getState().openFunction(t.fn, undefined)} style={{ animationDelay: `${i * 40}ms`, ['--chip' as string]: `rgba(${t.c},.55)` }}
                 className="glass spot glass-hover rise text-left p-3.5 space-y-1.5">
-                <div className="num text-[10px] text-accent tracking-widest">{t.fn}</div>
+                <div className="num text-[10px] tracking-widest text-sky-200 bg-blue-500/15 border border-blue-500/30 rounded px-1.5 py-0.5 w-fit">{t.fn}</div>
                 <div className="text-[13px] text-white font-semibold">{t.title}</div>
                 <div className="text-[11px] text-zinc-400 leading-snug">{t.text}</div>
               </button>
@@ -184,7 +185,7 @@ function Allocation({ rows, total }: { rows: Row[]; total: number }) {
       <ul className="space-y-1">{data.slice(0, 6).map((d, i) => (
         <li key={d.name}><button onClick={() => open({ symbol: d.name, kind: d.kind })} className="w-full flex items-center gap-2 text-[12px] hover:text-accent"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: PIE[i % PIE.length] }} /><span className="num">{d.name}</span><span className="ml-auto num text-zinc-400">{total ? fmtPct(d.value / total, 0) : ''}</span></button></li>
       ))}</ul>
-      {top && total > 0 && top.value / total > 0.4 && <p className="mt-2 text-[11px] text-amber-300/90">⚠ {top.name} is {fmtPct(top.value / total, 0)} of your money — one company having a bad year would hit hard.</p>}
+      {top && total > 0 && top.value / total > 0.4 && <p className="mt-2 text-[11px] text-sky-300/90">⚠ {top.name} is {fmtPct(top.value / total, 0)} of your money — one company having a bad year would hit hard.</p>}
       <div className="mt-3"><Btn size="xs" onClick={() => useWorkspace.getState().openFunction('PORT', undefined)}>Full risk analysis →</Btn></div>
     </>
   );
@@ -241,11 +242,11 @@ function HoldingsEditor({ rows, loading }: { rows: Row[]; loading: boolean }) {
               <td className="text-left py-1"><button className="text-accent hover:underline" onClick={() => open({ symbol: r.h.symbol, kind: r.h.kind })}>{r.h.symbol}</button></td>
               <td>{r.h.quantity}</td><td>{r.known ? fmtPrice(r.price) : '—'}</td><td>{fmtMoney(r.value)}</td>
               <td className={signClass(g)}>{r.known ? fmtPct(g, 1, true) : '—'}</td>
-              <td><button className="text-zinc-600 hover:text-red-400 px-1" title="Remove" onClick={() => removeHolding(r.h.id)}>×</button></td>
+              <td><button className="text-zinc-600 hover:text-slate-400 px-1" title="Remove" onClick={() => removeHolding(r.h.id)}>×</button></td>
             </tr>); })}</tbody>
         </table>
       )}
-      {rows.some((r) => !r.known) && !loading && <p className="text-[11px] text-amber-300">Some holdings have no live price yet — add your free key above to fill them in.</p>}
+      {rows.some((r) => !r.known) && !loading && <p className="text-[11px] text-sky-300">Some holdings have no live price yet — add your free key above to fill them in.</p>}
     </div>
   );
 }
@@ -295,10 +296,10 @@ function WatchHeat() {
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
         {items.map((s) => { const r = q.data?.[s.symbol]; const d = r && 'data' in r ? r.data : undefined; return (
           <div key={s.symbol} className="group relative rounded-xl p-2.5 border border-white/5 hover:border-white/25 transition-colors cursor-pointer" style={{ background: d ? heatColor(d.changePct, 0.03) : 'rgba(255,255,255,.03)' }} onClick={() => open(s)}>
-            <button className="absolute top-1 right-1.5 text-zinc-500 opacity-0 group-hover:opacity-100 hover:text-red-400" title="Stop watching" onClick={(e) => { e.stopPropagation(); removeFromWatchlist(list.id, s.symbol); }}>×</button>
+            <button className="absolute top-1 right-1.5 text-zinc-500 opacity-0 group-hover:opacity-100 hover:text-slate-400" title="Stop watching" onClick={(e) => { e.stopPropagation(); removeFromWatchlist(list.id, s.symbol); }}>×</button>
             <div className="num text-[13px] text-white font-semibold">{s.symbol}</div>
             <div className="num text-[11px] text-zinc-300">{d ? fmtPrice(d.price) : '—'}</div>
-            <div className={clsx('num text-[13px] font-semibold', d && d.changePct >= 0 ? 'text-emerald-300' : 'text-red-300')}>{d ? fmtPct(d.changePct, 2, true) : ''}</div>
+            <div className={clsx('num text-[13px] font-semibold', d && d.changePct >= 0 ? 'text-sky-300' : 'text-slate-300')}>{d ? fmtPct(d.changePct, 2, true) : ''}</div>
           </div>); })}
       </div>
     </Glass>

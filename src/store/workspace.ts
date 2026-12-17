@@ -11,10 +11,10 @@ import { FN_BY_CODE } from '../lib/learn/functions';
 
 export type GroupId = 'amber' | 'cyan' | 'magenta' | 'lime';
 export const GROUPS: { id: GroupId; color: string; label: string }[] = [
-  { id: 'amber', color: '#ffb000', label: 'Amber' },
-  { id: 'cyan', color: '#22d3ee', label: 'Cyan' },
-  { id: 'magenta', color: '#e879f9', label: 'Magenta' },
-  { id: 'lime', color: '#a3e635', label: 'Lime' },
+  { id: 'amber', color: '#4da3ff', label: 'Amber' },
+  { id: 'cyan', color: '#7cc4ff', label: 'Cyan' },
+  { id: 'magenta', color: '#c9d4e3', label: 'Magenta' },
+  { id: 'lime', color: '#2f6fd6', label: 'Lime' },
 ];
 
 export interface PanelState {

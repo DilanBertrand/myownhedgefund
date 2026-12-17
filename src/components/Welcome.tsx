@@ -13,7 +13,7 @@ export function Welcome() {
       <b className="text-sky-200">Welcome to Terminal.</b>
       <span>Press <kbd className="px-1 border border-sky-700 rounded">Ctrl K</kbd> and type <span className="num text-white">AAPL US EQUITY GP</span>, <span className="num text-white">BTC CRYPTO</span>, <span className="num text-white">YCRV</span> — or just ask “is this stock expensive?”.</span>
       <span>Click any <span className="inline-flex w-3.5 h-3.5 rounded-full border border-sky-500 text-[9px] items-center justify-center">?</span> to learn a term; “Explain” on each panel tells you what to look at.</span>
-      <span>Crypto, FX, rates and all calculators work without keys. Stocks show <b className="text-fuchsia-300">DEMO</b> data until you add a free key.</span>
+      <span>Crypto, FX, rates and all calculators work without keys. Stocks show <b className="text-sky-300">DEMO</b> data until you add a free key.</span>
       <div className="flex gap-1.5 ml-auto">
         <Btn variant="primary" onClick={() => open('SET')}>Add free API keys</Btn>
         <Btn onClick={() => open('HELP')}>All functions</Btn>

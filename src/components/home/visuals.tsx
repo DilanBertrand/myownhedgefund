@@ -25,7 +25,7 @@ export function AreaChart({ data, height = 180, color }: { data: number[]; heigh
   const W = 600, H = height, pad = 6;
   const min = Math.min(...d), max = Math.max(...d), span = max - min || 1;
   const up = d[d.length - 1] >= d[0];
-  const c = color ?? (up ? '#10b981' : '#ef4444');
+  const c = color ?? (up ? '#4da3ff' : '#94a3b8');
   const x = (i: number) => (i / (d.length - 1)) * W;
   const y = (v: number) => H - pad - ((v - min) / span) * (H - pad * 2);
   const line = d.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
@@ -50,7 +50,7 @@ export function MiniArea({ data, width = 110, height = 34 }: { data: number[]; w
   const d = data.filter(Number.isFinite);
   if (d.length < 2) return <svg width={width} height={height} />;
   const min = Math.min(...d), max = Math.max(...d), span = max - min || 1;
-  const c = d[d.length - 1] >= d[0] ? '#10b981' : '#ef4444';
+  const c = d[d.length - 1] >= d[0] ? '#4da3ff' : '#94a3b8';
   const pts = d.map((v, i) => [(i / (d.length - 1)) * width, height - 2 - ((v - min) / span) * (height - 4)]);
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
   return (
@@ -67,11 +67,11 @@ export function Glass({ children, className, delay = 0 }: { children: ReactNode;
 }
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
-  return <div className="flex items-center mb-2"><h2 className="text-[11px] uppercase tracking-[0.14em] text-zinc-500 font-semibold">{children}</h2><div className="ml-auto">{right}</div></div>;
+  return <div className="flex items-center mb-2"><span className="w-0.5 h-3 bg-blue-500 mr-2 rounded" /><h2 className="text-[11px] uppercase tracking-[0.14em] text-zinc-400 font-semibold">{children}</h2><div className="ml-auto">{right}</div></div>;
 }
 
 /** A thin horizontal meter, e.g. where a number sits between "low" and "high". */
 export function Meter({ value, tone = 'ok' }: { value: number; tone?: 'good' | 'ok' | 'warn' | 'na' }) {
-  const col = { good: '#10b981', ok: '#38bdf8', warn: '#f59e0b', na: '#52525b' }[tone];
+  const col = { good: '#4da3ff', ok: '#6cb6ff', warn: '#94a3b8', na: '#52525b' }[tone];
   return <div className="h-1.5 rounded-sm bg-white/5 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.max(4, Math.min(100, value * 100))}%`, background: col }} /></div>;
 }
