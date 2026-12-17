@@ -85,3 +85,6 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 ## Home "cooler" pass
 - Animated aurora + glowing market-wave background, neon animated-border search with typewriter prompts, mouse-following spotlight on cards, big gradient greeting.
 - Market-mood gauge (fear ↔ greed from today's moves across the market tiles) and a glowing checklist score ring on stock pages (explicitly not a prediction). Animations respect reduced-motion settings.
+
+## Home "sober" pass
+The previous neon/aurora/waves look was rejected as too game-like. Home is now flat: dark neutral panels, thin borders, no glow, no animated background, plain mood bar and score ring, muted chart palette.

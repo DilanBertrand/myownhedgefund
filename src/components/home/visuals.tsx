@@ -38,7 +38,6 @@ export function AreaChart({ data, height = 180, color }: { data: number[]; heigh
       </defs>
       {[0.25, 0.5, 0.75].map((t) => <line key={t} x1="0" x2={W} y1={H * t} y2={H * t} stroke="rgba(255,255,255,.05)" strokeDasharray="3 5" />)}
       <path d={`${line} L${W},${H} L0,${H} Z`} fill={`url(#g${id})`} />
-      <path d={line} fill="none" stroke={c} strokeWidth="6" opacity=".35" filter={`url(#b${id})`} vectorEffect="non-scaling-stroke" />
       <path d={line} fill="none" stroke={c} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       <circle cx={lx} cy={ly} r="4" fill={c} vectorEffect="non-scaling-stroke" />
     </svg>
@@ -64,15 +63,15 @@ export function MiniArea({ data, width = 110, height = 34 }: { data: number[]; w
 }
 
 export function Glass({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
-  return <section className={clsx('glass spot rise', className)} style={{ animationDelay: `${delay}ms` }}>{children}</section>;
+  return <section className={clsx('glass', className)} style={{ animationDelay: `${delay}ms` }}>{children}</section>;
 }
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
-  return <div className="flex items-center mb-2"><h2 className="text-[11px] uppercase tracking-[0.18em] text-zinc-400 font-semibold">{children}</h2><div className="ml-auto">{right}</div></div>;
+  return <div className="flex items-center mb-2"><h2 className="text-[11px] uppercase tracking-[0.14em] text-zinc-500 font-semibold">{children}</h2><div className="ml-auto">{right}</div></div>;
 }
 
 /** A thin horizontal meter, e.g. where a number sits between "low" and "high". */
 export function Meter({ value, tone = 'ok' }: { value: number; tone?: 'good' | 'ok' | 'warn' | 'na' }) {
   const col = { good: '#10b981', ok: '#38bdf8', warn: '#f59e0b', na: '#52525b' }[tone];
-  return <div className="h-1.5 rounded-full bg-white/5 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.max(4, Math.min(100, value * 100))}%`, background: `linear-gradient(90deg, ${col}55, ${col})`, boxShadow: `0 0 10px ${col}88` }} /></div>;
+  return <div className="h-1.5 rounded-sm bg-white/5 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.max(4, Math.min(100, value * 100))}%`, background: col }} /></div>;
 }

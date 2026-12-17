@@ -31,11 +31,11 @@ export function StockSearch({ autoFocus }: { autoFocus?: boolean }) {
   const pick = (r: { symbol: string; name?: string; kind: SearchResult['kind'] }) => { openStock({ symbol: r.symbol, kind: r.kind, name: r.name }); setQ(''); setOpen(false); };
   return (
     <div className="relative neon">
-      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-accent text-[18px] pointer-events-none">⌕</span>
+      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500 text-[16px] pointer-events-none">⌕</span>
       <input value={q} autoFocus={autoFocus} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) pick(res[0] ?? { symbol: q.trim().toUpperCase(), kind: 'equity' }); }}
         placeholder={`Search a company or coin…  ${hint}`}
-        className="w-full bg-transparent rounded-[14px] pl-11 pr-4 py-4 text-[17px] outline-none placeholder:text-zinc-500" />
+        className="w-full bg-transparent rounded-md pl-10 pr-4 py-3 text-[15px] outline-none placeholder:text-zinc-500" />
       {open && res.length > 0 && (
         <ul className="absolute z-30 left-0 right-0 mt-1 bg-panel border border-line rounded-lg shadow-xl overflow-hidden">
           {res.slice(0, 8).map((r) => (

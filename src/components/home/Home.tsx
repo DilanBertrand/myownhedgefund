@@ -15,7 +15,7 @@ import { StockSearch } from './StockSearch';
 import { KeySetup } from './KeySetup';
 import { StockReport } from './StockReport';
 import { AreaChart, MiniArea, Glass, SectionTitle, useCountUp } from './visuals';
-import { MarketWaves, MoodGauge } from './fx';
+import { MoodGauge } from './fx';
 import { fmtMoney, fmtPct, fmtPrice, heatColor, signClass, timeAgo } from '../../lib/format';
 
 const PULSE: { sec: Security; label: string }[] = [
@@ -29,18 +29,18 @@ const PULSE: { sec: Security; label: string }[] = [
   { sec: { symbol: 'SOL', kind: 'crypto' }, label: 'Solana' },
 ];
 
-const TOOLS: { fn: string; icon: string; title: string; text: string; c: string }[] = [
-  { fn: 'DCF', icon: '🧮', title: 'Is it worth the price?', text: 'Value a company from its future cash — every step shown.', c: '255,176,0' },
-  { fn: 'PORT', icon: '🛡️', title: 'Portfolio risk', text: 'Worst-case losses, correlations and an efficient mix.', c: '34,211,238' },
-  { fn: 'BT', icon: '🧪', title: 'Test an idea', text: 'See how a trading rule would have done in the past.', c: '232,121,249' },
-  { fn: 'EQS', icon: '🔎', title: 'Find stocks', text: 'Screen 100 big US names by growth, value and dividends.', c: '163,230,53' },
-  { fn: 'OSA', icon: '📈', title: 'Options strategies', text: 'Preview profit and loss before risking a dollar.', c: '249,115,22' },
-  { fn: 'ECO', icon: '🏛️', title: 'The economy', text: 'Inflation, jobs and rates — and why they matter.', c: '96,165,250' },
-  { fn: 'TVM', icon: '🏠', title: 'Loans & savings', text: 'Mortgages, compounding and extra payments.', c: '52,211,153' },
-  { fn: 'GLOS', icon: '📖', title: 'Finance dictionary', text: '235 terms in plain English with examples.', c: '244,63,94' },
+const TOOLS: { fn: string; title: string; text: string; c: string }[] = [
+  { fn: 'DCF', title: 'Is it worth the price?', text: 'Value a company from its future cash — every step shown.', c: '255,176,0' },
+  { fn: 'PORT', title: 'Portfolio risk', text: 'Worst-case losses, correlations and an efficient mix.', c: '34,211,238' },
+  { fn: 'BT', title: 'Test an idea', text: 'See how a trading rule would have done in the past.', c: '232,121,249' },
+  { fn: 'EQS', title: 'Find stocks', text: 'Screen 100 big US names by growth, value and dividends.', c: '163,230,53' },
+  { fn: 'OSA', title: 'Options strategies', text: 'Preview profit and loss before risking a dollar.', c: '249,115,22' },
+  { fn: 'ECO', title: 'The economy', text: 'Inflation, jobs and rates — and why they matter.', c: '96,165,250' },
+  { fn: 'TVM', title: 'Loans & savings', text: 'Mortgages, compounding and extra payments.', c: '52,211,153' },
+  { fn: 'GLOS', title: 'Finance dictionary', text: '235 terms in plain English with examples.', c: '244,63,94' },
 ];
 
-const PIE = ['#ffb000', '#22d3ee', '#e879f9', '#a3e635', '#f97316', '#60a5fa', '#f43f5e', '#34d399', '#c084fc', '#facc15'];
+const PIE = ['#5b8def', '#7c9cc4', '#3f6fb5', '#8aa0b8', '#4c82a8', '#a3b4c6', '#2f5d8c', '#6c8299', '#98aec3', '#506a85'];
 
 export function Home() {
   const stock = useNav((s) => s.stock);
@@ -58,18 +58,16 @@ function HomePage() {
   };
   return (
     <div className="h-full overflow-auto home-bg relative" onMouseMove={track}>
-      <div className="aurora" aria-hidden="true"><i /><i /><i /></div>
-      <MarketWaves />
       <div className="max-w-[1280px] mx-auto p-4 md:p-6 space-y-5 relative z-10">
         <div className="rise">
           <div className="flex items-end gap-3 flex-wrap">
-            <h1 className="text-[34px] md:text-[48px] font-extrabold leading-none title-glow"><span className="grad-text">{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</span></h1>
+            <h1 className="text-[22px] md:text-[26px] font-semibold leading-none text-white"><span>{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</span></h1>
             <span className="text-[12px] text-zinc-500 pb-1">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
           </div>
           <div className="mt-4"><StockSearch /></div>
           <div className="mt-2 flex flex-wrap gap-1.5 items-center text-[11px] text-zinc-500">
             Quick look:
-            {['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'GOOGL', 'BRK.B'].map((s) => <button key={s} onClick={() => open({ symbol: s, kind: 'equity' })} className="num px-2 py-0.5 rounded-full border border-white/10 hover:border-accent/60 hover:text-accent transition-colors">{s}</button>)}
+            {['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'GOOGL', 'BRK.B'].map((s) => <button key={s} onClick={() => open({ symbol: s, kind: 'equity' })} className="num px-2 py-0.5 rounded border border-line hover:border-zinc-500 hover:text-white">{s}</button>)}
           </div>
         </div>
 
@@ -83,8 +81,8 @@ function HomePage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {TOOLS.map((t, i) => (
               <button key={t.fn} onClick={() => useWorkspace.getState().openFunction(t.fn, undefined)} style={{ animationDelay: `${i * 40}ms`, ['--chip' as string]: `rgba(${t.c},.55)` }}
-                className="glass spot glass-hover rise text-left p-3.5 space-y-2">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center text-[20px] chip-glow" style={{ background: `linear-gradient(135deg, rgba(${t.c},.35), rgba(${t.c},.08))`, border: `1px solid rgba(${t.c},.4)` }}>{t.icon}</div>
+                className="glass spot glass-hover rise text-left p-3.5 space-y-1.5">
+                <div className="num text-[10px] text-accent tracking-widest">{t.fn}</div>
                 <div className="text-[13px] text-white font-semibold">{t.title}</div>
                 <div className="text-[11px] text-zinc-400 leading-snug">{t.text}</div>
               </button>
@@ -139,7 +137,7 @@ function MoneyRow() {
               <>
                 <div className="num text-[40px] md:text-[48px] font-bold text-white leading-tight tracking-tight">{fmtMoney(shown, 2)}</div>
                 <div className="flex flex-wrap gap-x-5 gap-y-0.5 text-[13px] num">
-                  <span className={clsx(signClass(day), day > 0 ? 'glow-up' : day < 0 ? 'glow-down' : '')}>{day >= 0 ? '▲' : '▼'} {fmtMoney(Math.abs(day))} today</span>
+                  <span className={clsx(signClass(day), '')}>{day >= 0 ? '▲' : '▼'} {fmtMoney(Math.abs(day))} today</span>
                   <span className={signClass(total - basis)}>{total - basis >= 0 ? '+' : '−'}{fmtMoney(Math.abs(total - basis))} ({fmtPct(basis ? total / basis - 1 : 0, 1, true)}) since you bought</span>
                 </div>
               </>
