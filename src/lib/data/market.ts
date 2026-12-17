@@ -87,7 +87,7 @@ export async function getQuote(sec: Security): Promise<Sourced<Quote>> {
         if (!m) throw new DataError('not-found', 'coingecko', 'not in top 100');
         return { symbol: sec.symbol, price: m.current_price, change: (m.current_price * m.price_change_percentage_24h) / 100, changePct: m.price_change_percentage_24h / 100, high: m.high_24h, low: m.low_24h, volume: m.total_volume };
       } },
-    ]);
+    ], () => demo.quote(sec.symbol));
   }
   if (sec.kind === 'fx') {
     return chain('FX quote', [{ provider: 'frankfurter', run: async () => {

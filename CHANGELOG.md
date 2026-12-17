@@ -42,3 +42,16 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 ### Problems & workarounds
 - **No free option-chain API works from a browser without a key**: Tradier's developer token is supported (may need the CORS proxy); otherwise you can import a CSV/JSON chain (template button provided) or view a **MODEL** chain priced with Black-Scholes from the spot price, 3-month historical volatility and a typical skew — always badged MODEL/DEMO. All analytics run locally on whichever chain is loaded.
 - The DEMO yield curve now has ~2 years of synthetic history so YCRV/SPRD charts still demonstrate how to read them (badged DEMO).
+
+## Phase 4 — portfolio, risk, backtesting, macro, crypto depth, tools
+- PORT: editable holdings (CSV import/export), allocation, P&L; Risk tab (volatility, beta, Sharpe/Sortino, max drawdown, historical & parametric VaR/CVaR at 90/95/99%, correlation matrix, risk contributions); efficient frontier (min-variance, max-Sharpe, your portfolio); stress tests; plain-English risk summary.
+- BT backtester: buy & hold, moving-average crossover, RSI, momentum and periodic rebalancing; trading costs; equity curve vs benchmark, drawdown, exposure, stats, trade list, verdict with overfitting warning.
+- ECO (CPI, unemployment, Fed funds, GDP, M2, payrolls, retail sales, oil — each with "why it matters"), ECAL (economic releases + earnings), FXC (10-currency matrix, computed DXY, pair history).
+- DEPTH (live Binance order book, depth chart, trade tape over WebSocket), FUND (perpetual funding rates, open interest, history), CHAIN (Bitcoin fees, mempool, hashrate, difficulty, recent blocks via mempool.space).
+- Tools: FXCV currency converter, TVM (loan/amortisation, savings growth, NPV/IRR, APR↔EAR), NOTE research notes with Markdown export.
+
+### Problems & workarounds
+- **Finnhub's economic calendar is a paid endpoint** → ECAL shows an ESTIMATED US release schedule computed from each release's usual rules (first-Friday jobs report, mid-month CPI, holidays skipped), clearly badged, and switches to the real calendar automatically if a paid key answers. Earnings dates use Finnhub's free earnings calendar.
+- **Binance futures (fapi.binance.com) is geo-blocked in the US/UK and has no public mirror** → FUND shows a clear error with the reason instead of invented numbers.
+- When Binance spot is unreachable and DEMO fallback is on, DEPTH shows a synthetic book badged DEMO (no trade tape).
+- DEMO macro series now use realistic levels per indicator (e.g. payrolls ~160k thousand, WTI ~$60) instead of one generic scale.

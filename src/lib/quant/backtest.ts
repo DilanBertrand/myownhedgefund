@@ -119,8 +119,10 @@ export function runBacktest(inp: BacktestInput): BacktestResult {
       rets.push(r - c);
       benchRets.push(ar.reduce((s, x) => s + x, 0) / k); // equal-weight, never rebalanced approx
     }
-    const equity = [1, ...rets].reduce<number[]>((a, r, i) => (i === 0 ? [1] : [...a, a[a.length - 1] * (1 + r)]), []);
-    const bench = [1, ...benchRets].reduce<number[]>((a, r, i) => (i === 0 ? [1] : [...a, a[a.length - 1] * (1 + r)]), []);
+    const equity = [1];
+    rets.forEach((r) => equity.push(equity[equity.length - 1] * (1 + r)));
+    const bench = [1];
+    benchRets.forEach((r) => bench.push(bench[bench.length - 1] * (1 + r)));
     return {
       dates: inp.dates, equity, benchmark: bench, position: new Array(n).fill(1), drawdown: maxDrawdown(equity).series,
       stats: computeStats(rets, null, ppy, rf, trades.length, []),

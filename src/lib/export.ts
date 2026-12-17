@@ -38,3 +38,9 @@ export async function downloadPng(name: string, el: HTMLElement | null) {
 export function stamp() {
   return new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 }
+
+export function downloadText(name: string, text: string, type = 'text/markdown;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  download(name, url);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

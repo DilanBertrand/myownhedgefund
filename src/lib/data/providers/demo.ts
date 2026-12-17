@@ -10,10 +10,14 @@ import { lookupRef } from '../universe';
 
 function rng(sym: string, salt = '') { return mulberry32(hashStr(sym + salt)); }
 
+/** Rough starting levels so DEMO crypto prices are in a believable range. Still synthetic. */
+const ANCHOR: Record<string, number> = { BTC: 60000, ETH: 2500, SOL: 120, BNB: 500, XRP: 0.6, DOGE: 0.12, ADA: 0.45, AVAX: 30, LINK: 14, DOT: 6, LTC: 80, TRX: 0.12, TON: 5, SHIB: 0.00002 };
+const sig = (x: number) => +x.toPrecision(6);
+
 /** Geometric random walk, ~1.6% daily vol, slight upward drift. */
 export function candles(symbol: string, days = 730): Candle[] {
   const r = rng(symbol);
-  const start = 20 + r() * 400;
+  const start = ANCHOR[symbol.toUpperCase()] ?? 20 + r() * 400;
   const vol = 0.01 + r() * 0.015;
   const out: Candle[] = [];
   let p = start;
@@ -27,10 +31,10 @@ export function candles(symbol: string, days = 730): Candle[] {
     // Box-Muller normal draw
     const z = Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r());
     const o = p;
-    p = Math.max(1, p * Math.exp(0.0003 + vol * z));
+    p = Math.max(start * 0.02, p * Math.exp(0.0003 + vol * z));
     const hi = Math.max(o, p) * (1 + r() * vol * 0.8);
     const lo = Math.min(o, p) * (1 - r() * vol * 0.8);
-    out.push({ time: d.getTime() / 1000, open: +o.toFixed(2), high: +hi.toFixed(2), low: +lo.toFixed(2), close: +p.toFixed(2), volume: Math.round(2e6 + r() * 3e7) });
+    out.push({ time: d.getTime() / 1000, open: sig(o), high: sig(hi), low: sig(lo), close: sig(p), volume: Math.round(2e6 + r() * 3e7) });
   }
   return out;
 }
@@ -143,13 +147,33 @@ export function yieldCurve(): YieldCurve[] {
   return out;
 }
 
+/**
+ * Synthetic macro series with believable levels per indicator:
+ * [start level, monthly random step, monthly drift (fraction for levels), floor].
+ */
+const MACRO_PROFILE: Record<string, { start: number; step: number; drift?: number; growth?: number; floor: number; quarterly?: boolean }> = {
+  CPI: { start: 2.2, step: 0.18, floor: -1 },
+  UNRATE: { start: 4.2, step: 0.12, floor: 3 },
+  FEDFUNDS: { start: 2.5, step: 0.2, floor: 0.05 },
+  GDP: { start: 18500, step: 0.0012, growth: 0.005, floor: 1000, quarterly: true },
+  M2: { start: 5.5, step: 0.5, floor: -5 },
+  PAYROLLS: { start: 145000, step: 0.0008, growth: 0.0011, floor: 1000 },
+  RETAIL: { start: 480000, step: 0.008, growth: 0.004, floor: 1000 },
+  WTI: { start: 60, step: 4, floor: 15 },
+};
+
 export function macroSeries(id: string): SeriesPoint[] {
   const r = rng(id);
+  const pr = MACRO_PROFILE[id] ?? { start: 2 + r() * 3, step: 0.15, floor: 0.1 };
   const out: SeriesPoint[] = [];
-  let v = 2 + r() * 3;
+  let v = pr.start;
   for (let i = 120; i >= 0; i--) {
+    if (pr.quarterly && i % 3) continue;
     const d = new Date(); d.setUTCMonth(d.getUTCMonth() - i); d.setUTCDate(1);
-    v = Math.max(0.1, v + (r() - 0.5) * 0.3);
+    const k = pr.quarterly ? 3 : 1;
+    // level series grow by a percentage; rate series take additive steps
+    v = pr.growth ? v * (1 + pr.growth * k + (r() - 0.45) * pr.step * k) : v + (r() - 0.5) * pr.step;
+    v = Math.max(pr.floor, v);
     out.push({ date: d.toISOString().slice(0, 10), value: +v.toFixed(2) });
   }
   return out;
