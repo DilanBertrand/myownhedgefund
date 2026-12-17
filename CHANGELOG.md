@@ -77,3 +77,7 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 - Stock report page: price chart, plain-English report card (size, price vs profit, growth, profit per $1 of sales, debt, dividend income), 52-week range, news, "dig deeper" buttons. Rules of thumb are unit-tested and framed as comparisons, not advice.
 - Pro view (the multi-panel workspace) is one click away; opening any pro function from Home switches to it.
 - No more pre-filled example holdings: portfolios start empty, with an opt-in "load example portfolio" button. DEMO stock quotes now match the DEMO chart.
+
+## Home dashboard redesign
+- Glass-card dashboard with glowing accents: portfolio hero (animated value, growth chart with 1M–5Y range, holdings editor), allocation donut with concentration warning (or biggest movers when empty), market pulse tiles with sparklines (S&P, Nasdaq, Dow, small caps, bonds, BTC, ETH, SOL), watchlist heatmap, market news, colourful tool tiles.
+- Stock report: bigger glowing price header, line/candle toggle, 50/200-day trend lines, meters on each report-card item, analyst target vs price.

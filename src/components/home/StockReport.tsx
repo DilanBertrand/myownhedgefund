@@ -6,10 +6,12 @@ import { getQuote, getProfile, getMetrics, getCandles, getNews, getDescription }
 import type { Security } from '../../lib/data/types';
 import { PriceChart } from '../PriceChart';
 import { Btn, Badge, Tabs } from '../ui';
+import { Meter } from './visuals';
+import { sma } from '../../lib/quant';
 import { Info, Summary } from '../learn';
 import { SourceBadge, DataState, Skeleton } from '../data';
 import { reportCard, rangePosition, type Tone } from '../../lib/learn/reportCard';
-import { fmtPrice, fmtPct, signClass, fmtMoney } from '../../lib/format';
+import { fmtPrice, fmtPct, signClass, fmtMoney, isNum } from '../../lib/format';
 import { useUser } from '../../store/user';
 import { useNav } from '../../store/nav';
 import { useWorkspace } from '../../store/workspace';
@@ -20,6 +22,8 @@ type R = '1M' | '6M' | '1Y' | '5Y';
 export function StockReport({ sec }: { sec: Security }) {
   const close = useNav((s) => s.close);
   const [range, setRange] = useState<R>('1Y');
+  const [ctype, setCtype] = useState<'area' | 'candle'>('area');
+  const [ma, setMa] = useState(false);
   const isEq = sec.kind === 'equity';
   const q = useData(`quote:${sec.kind}:${sec.symbol}`, () => getQuote(sec), { refreshMs: 30_000, maxAgeMs: 20_000 });
   const prof = useData(isEq ? `profile:${sec.symbol}` : null, () => getProfile(sec.symbol), { maxAgeMs: 3_600_000 });
@@ -49,11 +53,11 @@ export function StockReport({ sec }: { sec: Security }) {
       <header className="flex items-start gap-3">
         {p?.logo && <img src={p.logo} alt="" className="w-12 h-12 rounded-lg bg-white/90 object-contain" />}
         <div className="flex-1 min-w-0">
-          <h1 className="text-[22px] text-white font-semibold truncate">{p?.name ?? sec.name ?? sec.symbol} <span className="num text-accent text-[16px]">{sec.symbol}</span></h1>
+          <h1 className="text-[26px] text-white font-bold tracking-tight truncate">{p?.name ?? sec.name ?? sec.symbol} <span className="num text-accent text-[16px]">{sec.symbol}</span></h1>
           <div className="text-[12px] text-muted">{[p?.exchange, p?.sector, p?.country].filter(Boolean).join(' · ')}</div>
         </div>
         <div className="text-right">
-          {quote ? <><div className="num text-[26px] text-white leading-none">{fmtPrice(quote.price)}</div>
+          {quote ? <><div className={clsx("num text-[38px] font-bold text-white leading-none", quote.change > 0 ? "glow-up" : quote.change < 0 ? "glow-down" : "")}>{fmtPrice(quote.price)}</div>
             <div className={clsx('num text-[13px]', signClass(quote.change))}>{quote.change >= 0 ? '▲' : '▼'} {fmtPrice(Math.abs(quote.change))} ({fmtPct(quote.changePct, 2, true)}) today</div></>
             : q.error ? <span className="text-[12px] text-red-300">No price</span> : <div className="skeleton w-24 h-8" />}
         </div>
@@ -61,11 +65,11 @@ export function StockReport({ sec }: { sec: Security }) {
       {anyDemo && <div className="text-[12px] rounded border border-fuchsia-700/50 bg-fuchsia-950/30 text-fuchsia-200 px-3 py-1.5"><Badge tone="demo">DEMO</Badge> These numbers are made up. Add your free key on the Home page to see the real ones.</div>}
       {!!q.error && !q.data && <DataState error={q.error} onRetry={q.reload} what={`price for ${sec.symbol}`} />}
 
-      <section className="rounded-xl border border-line bg-panel/50 p-3 space-y-2">
+      <section className="glass p-4 space-y-2 rise">
         <div className="flex items-center"><h2 className="text-[13px] text-zinc-300 font-semibold">Price history</h2>
-          <Tabs className="ml-auto" value={range} onChange={setRange} options={(['1M', '6M', '1Y', '5Y'] as R[]).map((r) => ({ value: r, label: r }))} /></div>
-        <div className="h-[260px]">
-          {candles.data ? <PriceChart candles={candles.data.data} type="area" showVolume={false} />
+          <div className="ml-auto flex gap-2 items-center"><Tabs value={ctype} onChange={setCtype} options={[{ value: 'area', label: 'Line' }, { value: 'candle', label: 'Candles' }]} /><Btn size="xs" variant={ma ? 'primary' : 'default'} onClick={() => setMa(!ma)} title="Show the 50-day (cyan) and 200-day (pink) average price lines">Trend lines</Btn><Tabs value={range} onChange={setRange} options={(['1M', '6M', '1Y', '5Y'] as R[]).map((r) => ({ value: r, label: r }))} /></div></div>
+        <div className="h-[300px]">
+          {candles.data ? <PriceChart key={ctype} candles={candles.data.data} type={ctype} showVolume={false} overlays={ma ? [{ id: 'sma50', values: sma(candles.data.data.map((k) => k.close), 50), color: '#22d3ee', width: 1.5, title: '50-day' }, { id: 'sma200', values: sma(candles.data.data.map((k) => k.close), 200), color: '#e879f9', width: 1.5, title: '200-day' }] : []} />
             : candles.error ? <DataState error={candles.error} onRetry={candles.reload} what="price history" /> : <Skeleton rows={6} />}
         </div>
         {candles.data && candles.data.data.length > 1 && (() => { const c = candles.data.data, ch = c[c.length - 1].close / c[0].close - 1;
@@ -80,16 +84,21 @@ export function StockReport({ sec }: { sec: Security }) {
           {cards.length > 0 && <Summary lines={[summaryLine(cards)]} />}
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {cards.map((c) => (
-              <div key={c.key} className="rounded-xl border border-line bg-panel/60 p-3 space-y-1.5">
+              <div key={c.key} className="glass p-4 space-y-1.5">
                 <div className="flex items-center text-[12px] text-zinc-400">{c.title}{c.info && <span className="ml-1"><Info id={c.info} /></span>}</div>
-                <div className="num text-[22px] text-white">{c.value}</div>
+                <div className="num text-[26px] font-semibold text-white">{c.value}</div><Meter value={c.meter} tone={c.tone} />
                 <span className={clsx('inline-block text-[11px] px-2 py-0.5 rounded-full border', TONE[c.tone])}>{c.label}</span>
                 <p className="text-[12px] text-zinc-400 leading-relaxed">{c.text}</p>
               </div>
             ))}
           </div>
+          {isNum(m?.targetPrice) && quote && (
+            <div className="glass p-4 space-y-1"><div className="text-[12px] text-zinc-400">What analysts think it is worth (average target)</div>
+              <div className="flex items-baseline gap-3"><span className="num text-[22px] text-white">{fmtPrice(m!.targetPrice)}</span><span className={clsx('num text-[13px]', signClass(m!.targetPrice! / quote.price - 1))}>{fmtPct(m!.targetPrice! / quote.price - 1, 1, true)} vs today's price</span></div>
+              <p className="text-[11px] text-zinc-500">Analysts are often too optimistic and targets change often — treat this as one opinion, not a promise.</p></div>
+          )}
           {pos !== undefined && m?.low52 && m.high52 && (
-            <div className="rounded-xl border border-line bg-panel/60 p-3 space-y-1">
+            <div className="glass p-4 space-y-1">
               <div className="text-[12px] text-zinc-400">Where today's price sits in its 52-week range <Info id="52w" /></div>
               <div className="relative h-2 bg-ink rounded-full border border-line"><div className="absolute -top-1 w-3 h-4 rounded bg-accent" style={{ left: `calc(${pos * 100}% - 6px)` }} /></div>
               <div className="flex justify-between text-[11px] num text-muted"><span>Low {fmtPrice(m.low52)}</span><span className="text-zinc-300">{pos < 0.25 ? 'near its yearly low' : pos > 0.75 ? 'near its yearly high' : 'in the middle of its range'}</span><span>High {fmtPrice(m.high52)}</span></div>
@@ -102,13 +111,13 @@ export function StockReport({ sec }: { sec: Security }) {
 
       {isEq && (desc.data || news.data) && (
         <div className="grid md:grid-cols-2 gap-3">
-          {desc.data && <section className="rounded-xl border border-line bg-panel/50 p-3"><h2 className="text-[13px] text-zinc-300 font-semibold mb-1">What the company does</h2><p className="text-[12px] text-zinc-400 leading-relaxed line-clamp-[10]">{desc.data.data}</p></section>}
-          {news.data && <section className="rounded-xl border border-line bg-panel/50 p-3"><h2 className="text-[13px] text-zinc-300 font-semibold mb-1">Latest news</h2>
+          {desc.data && <section className="glass p-4 rise"><h2 className="text-[13px] text-zinc-300 font-semibold mb-1">What the company does</h2><p className="text-[12px] text-zinc-400 leading-relaxed line-clamp-[10]">{desc.data.data}</p></section>}
+          {news.data && <section className="glass p-4 rise"><h2 className="text-[13px] text-zinc-300 font-semibold mb-1">Latest news</h2>
             <ul className="space-y-1.5">{news.data.data.slice(0, 5).map((n) => <li key={n.id}><a href={n.url} target="_blank" rel="noreferrer noopener" className="text-[12px] text-sky-300 hover:underline">{n.headline}</a><div className="text-[10px] text-muted">{n.source} · {new Date(n.datetime).toLocaleDateString()}</div></li>)}</ul></section>}
         </div>
       )}
 
-      <section className="rounded-xl border border-line bg-panel/50 p-3 space-y-2">
+      <section className="glass p-4 space-y-2 rise">
         <h2 className="text-[13px] text-zinc-300 font-semibold">Want to dig deeper?</h2>
         <div className="flex flex-wrap gap-2">
           <Btn onClick={() => go('GP')}>Full chart with indicators</Btn>
