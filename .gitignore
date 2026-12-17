@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+*.log
+.DS_Store
+.vite
+# Never commit secrets. API keys live only in each user's browser (localStorage).
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets*
+tsconfig.tsbuildinfo
