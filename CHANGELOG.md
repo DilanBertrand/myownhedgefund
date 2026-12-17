@@ -21,3 +21,13 @@ Notes on what was built, plus every problem hit along the way and how it was wor
 - **DXY is not published free** → computed from ECB rates with the official ICE weights.
 - **No GitHub token in the build environment** → the repository has to be created by the owner before the first deploy.
 - RSI textbook test values are rounded in the book; test tolerance set to ±0.15.
+
+## Phase 2 — fundamentals, valuation, screener
+- FA: income statement, balance sheet, cash flow, computed ratios, Finnhub 10-year ratio history, charts, CAGR column, plain-English read.
+- DCF: CAPM → WACC → FCFF projection → Gordon terminal value → per-share value; WACC × terminal-growth sensitivity grid; every step shown.
+- MULT (peer multiples with football-field chart), DDM (Gordon and two-stage), RV comps with peer medians and percentile, EE (beats/misses, analyst ratings), HDS (insider Form 4 trades).
+- EQS screener over ~100 large US stocks with six explained presets, 11 filters, heatmap columns and CSV.
+
+### Problems & workarounds
+- **No free screener endpoint returns valuation ratios** (FMP's free screener has size/sector only) → the screener loads ratios per stock from Finnhub, throttled by the rate limiter and cached for a day; first load takes ~2 minutes on a free key.
+- **Institutional (13F) holders need paid tiers** on every supported provider → HDS shows insider trades and explains where to read 13F data for free.
