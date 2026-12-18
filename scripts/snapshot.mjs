@@ -275,12 +275,16 @@ function durationSeries(gaap, tags, key) {
   }
   return { annual, quarter };
 }
+/** Date→value for one balance-sheet item, merged across its tags (recent tags first, as for durations). */
 function instantSeries(gaap, tags) {
-  for (const t of tags) {
-    const f = factsOf(gaap, t).filter((x) => !x.start);
-    if (f.length) return new Map(f.map((x) => [x.end, x.val]));
-  }
-  return new Map();
+  const per = tags.map((t) => factsOf(gaap, t).filter((x) => !x.start && x.end)).filter((f) => f.length);
+  const out = new Map();
+  if (!per.length) return out;
+  const lastEnd = (f) => f.reduce((m, x) => (x.end > m ? x.end : m), '');
+  const newest = per.reduce((m, f) => (lastEnd(f) > m ? lastEnd(f) : m), '');
+  const recent = (f) => days(lastEnd(f), newest) <= 120;
+  for (const f of [...per.filter(recent), ...per.filter((f) => !recent(f))]) for (const x of f) if (!out.has(x.end)) out.set(x.end, x.val);
+  return out;
 }
 
 function buildFinancials(sym, gaap, period) {
@@ -303,11 +307,12 @@ function buildFinancials(sym, gaap, period) {
       ebitda: op != null && da != null ? op + da : undefined, da, eps: dv('eps', end), epsDiluted: dv('epsDiluted', end), sharesDiluted: dv('sharesDiluted', end),
     } });
     const iv = (k) => near(inst[k], end);
-    const st = iv('shortTermDebt'), lt = iv('longTermDebt'), ta = iv('totalAssets'), eq = iv('equity');
+    const st = iv('shortTermDebt'), lt = iv('longTermDebt'), ta = iv('totalAssets'), tl = iv('totalLiabilities');
+    const eq = iv('equity') ?? (ta != null && tl != null ? ta - tl : undefined);
     balance.push({ date: end, label, items: {
       cash: iv('cash'), shortTermInvestments: iv('shortTermInvestments'), receivables: iv('receivables'), inventory: iv('inventory'), currentAssets: iv('currentAssets'),
       ppe: iv('ppe'), goodwill: iv('goodwill'), totalAssets: ta, currentLiabilities: iv('currentLiabilities'), shortTermDebt: st, longTermDebt: lt,
-      totalDebt: st != null || lt != null ? (st ?? 0) + (lt ?? 0) : undefined, totalLiabilities: iv('totalLiabilities') ?? (ta != null && eq != null ? ta - eq : undefined),
+      totalDebt: st != null || lt != null ? (st ?? 0) + (lt ?? 0) : undefined, totalLiabilities: tl ?? (ta != null && eq != null ? ta - eq : undefined),
       equity: eq, retainedEarnings: iv('retainedEarnings'),
     } });
     const ocf = dv('operatingCashFlow', end), capex = dv('capexPaid', end);
