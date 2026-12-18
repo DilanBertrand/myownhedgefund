@@ -10,18 +10,12 @@ jobs:
           set +e
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
           t() { echo "=== $1"; curl -sSL --http1.1 -m 20 -A "$UA" -H "Accept: */*" -H "Origin: https://example.github.io" -D /tmp/h -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "$2"; grep -i "access-control-allow-origin" /tmp/h; head -c 260 /tmp/o; echo; }
-          t cboe-hist "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/AAPL.json"
-          t cboe-hist-spy "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/SPY.json"
-          t cboe-hist-brk "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/BRK.B.json"
-          t cboe-quote "https://cdn.cboe.com/api/global/delayed_quotes/quotes/AAPL.json"
-          t cboe-opts "https://cdn.cboe.com/api/global/delayed_quotes/options/AAPL.json"
-          t fred2 "https://fred.stlouisfed.org/graph/fredgraph.csv?id=UNRATE"
-          t bls "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0"
-          t nyfed "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json"
-          t dbnomics "https://api.db.nomics.world/v22/series/BLS/cu/CUUR0000SA0?observations=1&format=json"
-          t dbn-fred "https://api.db.nomics.world/v22/series/FED/H15?dimensions=%7B%7D&limit=1"
-          t eia "https://www.eia.gov/dnav/pet/hist_xls/RWTCd.xls"
-          t sec-efts "https://efts.sec.gov/LATEST/search-index?keysTyped=AAPL"
-          echo "=== sec tickers2"; curl -sS -m 25 -A "TerminalEduSnapshot/1.0 (open-source educational app) admin@example.com" -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "https://www.sec.gov/files/company_tickers.json"; head -c 200 /tmp/o; echo
-          echo "=== sec submissions"; curl -sS -m 25 -A "TerminalEduSnapshot/1.0 (open-source educational app)" -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "https://data.sec.gov/submissions/CIK0000320193.json"; head -c 200 /tmp/o; echo
+          t cnbc-ts "https://ts-api.cnbc.com/harmony/app/charts/5Y.json?symbol=AAPL"
+          t cnbc-ts-brk "https://ts-api.cnbc.com/harmony/app/charts/1M.json?symbol=BRK.B"
+          t cnbc-quote "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=AAPL%7CSPY&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1"
+          t wsj "https://www.wsj.com/market-data/quotes/AAPL/historical-prices/download?MOD_VIEW=page&num_rows=30&range_days=30&startDate=11/01/2026&endDate=12/17/2026"
+          t mw "https://www.marketwatch.com/investing/stock/aapl/downloaddatapartial?startdate=11/01/2026%2000:00:00&enddate=12/17/2026%2000:00:00&daterange=d30&frequency=p1d&csvdownload=true&downloadpartial=false&newdates=false"
+          t stockanalysis "https://stockanalysis.com/api/symbol/s/aapl/history?period=daily&range=5Y"
+          t dbn-fedh15 "https://api.db.nomics.world/v22/series/FED/H15/RIFSPFF_N.M?observations=1&format=json"
+          t dbn-unrate "https://api.db.nomics.world/v22/series/BLS/ln/LNS14000000?observations=1&format=json"
           true
