@@ -158,15 +158,21 @@ async function cnbcQuotes(symbols) {
 
 /* --------------------------- SEC EDGAR fundamentals --------------------------- */
 
-async function cikFor(sym) {
-  const q = sym.replace('.', '-');
-  const j = await get(`https://efts.sec.gov/LATEST/search-index?keysTyped=${encodeURIComponent(q)}`, { ua: UA_SEC });
-  const hits = j?.hits?.hits ?? [];
-  const norm = (t) => String(t ?? '').toUpperCase().replace(/[.-]/g, '');
+/**
+ * SEC company number (CIK) for a ticker, via SEC's own search. Only an exact ticker match is accepted
+ * (SEC lists tickers as one comma-separated string, e.g. "ORCL, ORCL-PD"); a wrong company is worse
+ * than none, so there is no "first result" fallback. Tries the ticker, then the company name.
+ */
+async function cikFor(sym, name) {
+  const norm = (t) => String(t ?? '').toUpperCase().replace(/[.-]/g, '').trim();
   const want = norm(sym);
-  const exact = hits.find((h) => [].concat(h?._source?.tickers ?? h?._source?.ticker ?? []).some((t) => norm(t) === want));
-  const h = exact ?? hits[0];
-  return h ? String(h._id).padStart(10, '0') : undefined;
+  const tickers = (h) => [].concat(h?._source?.tickers ?? h?._source?.ticker ?? []).flatMap((t) => String(t).split(/[,\s]+/)).filter(Boolean);
+  for (const q of [sym.replace('.', '-'), name].filter(Boolean)) {
+    const j = await get(`https://efts.sec.gov/LATEST/search-index?keysTyped=${encodeURIComponent(q)}`, { ua: UA_SEC }).catch(() => undefined);
+    const exact = (j?.hits?.hits ?? []).find((h) => tickers(h).some((t) => norm(t) === want));
+    if (exact) return String(exact._id).padStart(10, '0');
+  }
+  return undefined;
 }
 
 const DUR = {
@@ -521,7 +527,7 @@ async function main() {
   const q = await cnbcQuotes([...eq.map((e) => e.symbol), ...etf.map((e) => e.symbol)]);
   await pool(eq, 2, 250, async (u) => {
     try {
-      const cik = await cikFor(u.symbol);
+      const cik = await cikFor(u.symbol, u.name);
       if (!cik) throw new Error('no CIK');
       const [facts, sub] = await Promise.all([
         get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, { ua: UA_SEC, timeout: 45000 }),
@@ -644,7 +650,7 @@ async function main() {
   log('stats', JSON.stringify(stats));
 }
 
-export { durationSeries, buildFinancials, metricsFrom };
+export { durationSeries, buildFinancials, metricsFrom, cikFor };
 
 // Run only when executed directly (the pure helpers above can be imported for checks).
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
