@@ -214,14 +214,16 @@ const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 86_400_000;
 function factsOf(gaap, tag) {
   const c = gaap?.[tag]; if (!c) return [];
   const unit = c.units?.USD ?? c.units?.['USD/shares'] ?? c.units?.shares ?? Object.values(c.units ?? {})[0] ?? [];
-  const by = new Map();
+  const by = new Map(), inK = new Set();
   for (const f of unit) {
     if (!/^10-[KQ]/.test(f.form ?? '')) continue;
     const k = `${f.start ?? ''}|${f.end}`;
+    if (/^10-K/.test(f.form)) inK.add(k);
     const prev = by.get(k);
     if (!prev || (f.filed ?? '') > (prev.filed ?? '')) by.set(k, f);
   }
-  return [...by.values()];
+  // inAnnual: this exact period appeared in an annual report (some firms repeat full years in later 10-Qs).
+  return [...by.entries()].map(([k, f]) => ({ ...f, inAnnual: inK.has(k) }));
 }
 
 /** Concepts that are not sums over time (an average share count), so they cannot be split by subtraction. */
@@ -232,7 +234,7 @@ const NOT_ADDITIVE = new Set(['sharesDiluted']);
  * Companies switch tags over the years (e.g. "Revenues" ↔ "RevenueFromContract…"), so taking only
  * the first tag with any data can leave a series that silently stops years ago. Tags whose data is
  * recent are preferred (in list order); older tags only fill periods the recent ones lack.
- * Full years come only from annual reports (10-K): some 10-Qs also file trailing-12-month numbers.
+ * Full years come only from periods filed in an annual report (10-K): some 10-Qs also file trailing-12-month numbers.
  * Cash-flow items in 10-Qs are year-to-date (6 and 9 months), so Q2/Q3/Q4 are derived by subtraction.
  */
 function durationSeries(gaap, tags, key) {
@@ -247,7 +249,7 @@ function durationSeries(gaap, tags, key) {
   for (const { f } of ordered) {
     for (const x of f) {
       const d = days(x.start, x.end), v = { v: x.val, start: x.start };
-      if (d > 340 && d < 390) { if (/^10-K/.test(x.form ?? '')) put(annual, x.end, v); }
+      if (d > 340 && d < 390) { if (x.inAnnual) put(annual, x.end, v); }
       else if (d > 80 && d < 100) put(quarter, x.end, v);
       else if (d > 170 && d < 200) put(ytd6, x.end, v);
       else if (d > 260 && d < 290) put(ytd9, x.end, v);
