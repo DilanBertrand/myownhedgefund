@@ -158,15 +158,36 @@ async function cnbcQuotes(symbols) {
 
 /* --------------------------- SEC EDGAR fundamentals --------------------------- */
 
-async function cikFor(sym) {
-  const q = sym.replace('.', '-');
-  const j = await get(`https://efts.sec.gov/LATEST/search-index?keysTyped=${encodeURIComponent(q)}`, { ua: UA_SEC });
-  const hits = j?.hits?.hits ?? [];
-  const norm = (t) => String(t ?? '').toUpperCase().replace(/[.-]/g, '');
+/**
+ * SEC company number (CIK) for a ticker, via SEC's own search. Only an exact ticker match is accepted
+ * (SEC lists tickers as one comma-separated string, e.g. "ORCL, ORCL-PD"); a wrong company is worse
+ * than none, so there is no "first result" fallback. Tries the ticker, then the company name.
+ */
+async function cikFor(sym, name) {
+  const norm = (t) => String(t ?? '').toUpperCase().replace(/[.-]/g, '').trim();
   const want = norm(sym);
-  const exact = hits.find((h) => [].concat(h?._source?.tickers ?? h?._source?.ticker ?? []).some((t) => norm(t) === want));
-  const h = exact ?? hits[0];
-  return h ? String(h._id).padStart(10, '0') : undefined;
+  const tickers = (h) => [].concat(h?._source?.tickers ?? h?._source?.ticker ?? []).flatMap((t) => String(t).split(/[,\s]+/)).filter(Boolean);
+  for (const q of [sym.replace('.', '-'), name].filter(Boolean)) {
+    const j = await get(`https://efts.sec.gov/LATEST/search-index?keysTyped=${encodeURIComponent(q)}`, { ua: UA_SEC }).catch(() => undefined);
+    const exact = (j?.hits?.hits ?? []).find((h) => tickers(h).some((t) => norm(t) === want));
+    if (exact) return String(exact._id).padStart(10, '0');
+  }
+  return undefined;
+}
+
+/** Old SEC filer numbers for companies that moved to a new holding company (ticker now on a new CIK). */
+const PREDECESSOR = { XOM: '0000034088' }; // Exxon Mobil Corp → ExxonMobil Holdings Corp (2026)
+
+/** Merge two companies' us-gaap facts tag by tag (both kept; factsOf picks the latest filing per period). */
+function mergeFacts(older, newer) {
+  const out = { ...older };
+  for (const [tag, c] of Object.entries(newer)) {
+    if (!out[tag]) { out[tag] = c; continue; }
+    const units = { ...out[tag].units };
+    for (const [u, arr] of Object.entries(c.units ?? {})) units[u] = [...(units[u] ?? []), ...arr];
+    out[tag] = { ...out[tag], units };
+  }
+  return out;
 }
 
 const DUR = {
@@ -179,7 +200,7 @@ const DUR = {
   interestExpense: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt'],
   pretaxIncome: ['IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest', 'IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments'],
   incomeTax: ['IncomeTaxExpenseBenefit'],
-  netIncome: ['NetIncomeLoss', 'ProfitLoss'],
+  netIncome: ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'],
   da: ['DepreciationDepletionAndAmortization', 'DepreciationAndAmortization', 'DepreciationAmortizationAndAccretionNet', 'Depreciation'],
   eps: ['EarningsPerShareBasic'],
   epsDiluted: ['EarningsPerShareDiluted'],
@@ -521,14 +542,20 @@ async function main() {
   const q = await cnbcQuotes([...eq.map((e) => e.symbol), ...etf.map((e) => e.symbol)]);
   await pool(eq, 2, 250, async (u) => {
     try {
-      const cik = await cikFor(u.symbol);
+      const cik = await cikFor(u.symbol, u.name);
       if (!cik) throw new Error('no CIK');
       const [facts, sub] = await Promise.all([
         get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, { ua: UA_SEC, timeout: 45000 }),
         get(`https://data.sec.gov/submissions/CIK${cik}.json`, { ua: UA_SEC }).catch(() => undefined),
       ]);
-      const gaap = facts?.facts?.['us-gaap'];
+      let gaap = facts?.facts?.['us-gaap'];
       if (!gaap) throw new Error('no us-gaap facts');
+      // A company that re-formed as a new holding company files under a new number with little history:
+      // merge in the old filer's facts (the newer filing wins wherever both cover the same period).
+      if (PREDECESSOR[u.symbol]) {
+        const old = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${PREDECESSOR[u.symbol]}.json`, { ua: UA_SEC, timeout: 45000 }).catch(() => undefined);
+        if (old?.facts?.['us-gaap']) gaap = mergeFacts(old.facts['us-gaap'], gaap);
+      }
       const annual = buildFinancials(u.symbol, gaap, 'annual');
       const quarter = buildFinancials(u.symbol, gaap, 'quarter');
       const bars = priceMeta[u.symbol];
@@ -644,7 +671,7 @@ async function main() {
   log('stats', JSON.stringify(stats));
 }
 
-export { durationSeries, buildFinancials, metricsFrom };
+export { durationSeries, buildFinancials, metricsFrom, cikFor, mergeFacts };
 
 // Run only when executed directly (the pure helpers above can be imported for checks).
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

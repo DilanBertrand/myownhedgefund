@@ -124,3 +124,8 @@ All amber/green/red/rainbow colours replaced app-wide: blue = accent and gains, 
   - Full years are taken only from annual reports (Amazon's quarterly reports also include trailing-12-month numbers, which were being counted as years).
   - Quarterly cash flow is worked out from the year-to-date totals that 10-Qs report. Average share counts are no longer split by subtraction.
   - Trailing-12-month figures are used only when the last four quarters are back-to-back and recent; otherwise the last full year is shown. EV/EBITDA is left blank when depreciation is missing, instead of being overstated.
+- **Fix: matching tickers to SEC filers:**
+  - SEC lists a company's tickers as one comma-separated text ("ORCL, ORCL-PD"), so exact matching failed for 24 large companies, which only came out right by luck (first search result).
+  - Matching is now exact, with a second search by company name, and there is no first-result fallback (a wrong company is worse than none). All 101 stocks resolve.
+  - Exxon's XOM ticker moved to a new holding company in 2026 ("ExxonMobil Holdings Corp") that has no annual report yet; its history is merged with the old Exxon Mobil Corp filer.
+  - Booking's recent net income is filed under "net income available to common shareholders", which is now read as a fallback.
