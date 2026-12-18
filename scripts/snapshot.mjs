@@ -23,6 +23,7 @@
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = process.argv.find((a, i) => i > 1 && !a.startsWith('--')) ?? join(ROOT, 'public', 'snapshot');
@@ -84,7 +85,7 @@ async function universe() {
     return m ? [...m[1].matchAll(/\['([^']+)',\s*'((?:[^'\\]|\\.)*)'(?:,\s*'([^']+)')?\]|\['([^']+)',\s*"([^"]+)"(?:,\s*'([^']+)')?\]/g)].map((x) => ({ symbol: x[1] ?? x[4], name: x[2] ?? x[5], sector: x[3] ?? x[6] })) : [];
   };
   const extra = (await readFile(join(ROOT, 'snapshot-extra.txt'), 'utf8').catch(() => ''))
-    .split(/\s+/).map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z][A-Z0-9.]{0,9}$/.test(s));
+    .replace(/#.*$/gm, '').split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z][A-Z0-9.]{0,9}$/.test(s));
   const eq = block('EQ');
   const etf = block('ETF');
   for (const s of extra) if (!eq.some((e) => e.symbol === s) && !etf.some((e) => e.symbol === s)) eq.push({ symbol: s, name: s });
@@ -213,51 +214,88 @@ const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 86_400_000;
 function factsOf(gaap, tag) {
   const c = gaap?.[tag]; if (!c) return [];
   const unit = c.units?.USD ?? c.units?.['USD/shares'] ?? c.units?.shares ?? Object.values(c.units ?? {})[0] ?? [];
-  const by = new Map();
+  const by = new Map(), inK = new Set();
   for (const f of unit) {
     if (!/^10-[KQ]/.test(f.form ?? '')) continue;
     const k = `${f.start ?? ''}|${f.end}`;
+    if (/^10-K/.test(f.form)) inK.add(k);
     const prev = by.get(k);
     if (!prev || (f.filed ?? '') > (prev.filed ?? '')) by.set(k, f);
   }
-  return [...by.values()];
+  // inAnnual: this exact period appeared in an annual report (some firms repeat full years in later 10-Qs).
+  return [...by.entries()].map(([k, f]) => ({ ...f, inAnnual: inK.has(k) }));
 }
 
-/** For each concept, pick the first tag that has data; return period→value maps. */
-function durationSeries(gaap, tags) {
-  for (const t of tags) {
-    const f = factsOf(gaap, t).filter((x) => x.start);
-    if (f.length) {
-      const annual = new Map(), quarter = new Map();
-      for (const x of f) {
-        const d = days(x.start, x.end);
-        if (d > 340 && d < 390) annual.set(x.end, { v: x.val, start: x.start });
-        else if (d > 80 && d < 100) quarter.set(x.end, { v: x.val, start: x.start });
-      }
-      // Q4 is rarely filed as its own number: derive it as full year minus Q1–Q3.
-      for (const [end, a] of annual) {
-        if (quarter.has(end)) continue;
-        const qs = [...quarter.entries()].filter(([e, q]) => q.start >= a.start && e < end);
-        if (qs.length === 3) quarter.set(end, { v: a.v - qs.reduce((s, [, q]) => s + q.v, 0), start: '' });
-      }
-      return { annual, quarter, tag: t };
+/** Concepts that are not sums over time (an average share count), so they cannot be split by subtraction. */
+const NOT_ADDITIVE = new Set(['sharesDiluted']);
+
+/**
+ * Period→value maps for one concept, merged across all of its tags.
+ * Companies switch tags over the years (e.g. "Revenues" ↔ "RevenueFromContract…"), so taking only
+ * the first tag with any data can leave a series that silently stops years ago. Tags whose data is
+ * recent are preferred (in list order); older tags only fill periods the recent ones lack.
+ * Full years come only from periods filed in an annual report (10-K): some 10-Qs also file trailing-12-month numbers.
+ * Cash-flow items in 10-Qs are year-to-date (6 and 9 months), so Q2/Q3/Q4 are derived by subtraction.
+ */
+function durationSeries(gaap, tags, key) {
+  const per = tags.map((t, i) => ({ i, f: factsOf(gaap, t).filter((x) => x.start && x.end) })).filter((x) => x.f.length);
+  const annual = new Map(), quarter = new Map(), ytd6 = new Map(), ytd9 = new Map();
+  if (!per.length) return { annual, quarter };
+  const lastEnd = (x) => x.f.reduce((m, f) => (f.end > m ? f.end : m), '');
+  const newest = per.reduce((m, x) => (lastEnd(x) > m ? lastEnd(x) : m), '');
+  const recent = (x) => days(lastEnd(x), newest) <= 120;
+  const ordered = [...per.filter(recent), ...per.filter((x) => !recent(x))];
+  const put = (m, k, v) => { if (!m.has(k)) m.set(k, v); };
+  for (const { f } of ordered) {
+    for (const x of f) {
+      const d = days(x.start, x.end), v = { v: x.val, start: x.start };
+      if (d > 340 && d < 390) { if (x.inAnnual) put(annual, x.end, v); }
+      else if (d > 80 && d < 100) put(quarter, x.end, v);
+      else if (d > 170 && d < 200) put(ytd6, x.end, v);
+      else if (d > 260 && d < 290) put(ytd9, x.end, v);
     }
   }
-  return { annual: new Map(), quarter: new Map() };
-}
-function instantSeries(gaap, tags) {
-  for (const t of tags) {
-    const f = factsOf(gaap, t).filter((x) => !x.start);
-    if (f.length) return new Map(f.map((x) => [x.end, x.val]));
+  if (!NOT_ADDITIVE.has(key)) {
+    const sameStart = (m, start) => { for (const [e, x] of m) if (Math.abs(days(x.start, start)) <= 7) return [e, x]; return undefined; };
+    const derive = (big, small) => {
+      for (const [end, b] of big) {
+        if ([...quarter.keys()].some((e) => Math.abs(days(e, end)) <= 7)) continue;
+        const s = sameStart(small, b.start);
+        if (s && days(s[0], end) > 70 && days(s[0], end) < 110) quarter.set(end, { v: b.v - s[1].v, start: s[0] });
+      }
+    };
+    const q1s = new Map([...quarter].map(([e, x]) => [e, x]));
+    derive(ytd6, q1s);      // Q2 = first half − Q1
+    derive(ytd9, ytd6);     // Q3 = nine months − first half
+    derive(annual, ytd9);   // Q4 = full year − nine months
+    // Fallback for Q4: full year minus three filed quarters.
+    for (const [end, a] of annual) {
+      if ([...quarter.keys()].some((e) => Math.abs(days(e, end)) <= 7)) continue;
+      const qs = [...quarter.entries()].filter(([e, q]) => q.start >= a.start && e < end);
+      if (qs.length === 3) quarter.set(end, { v: a.v - qs.reduce((s, [, q]) => s + q.v, 0), start: '' });
+    }
   }
-  return new Map();
+  return { annual, quarter };
+}
+/** Date→value for one balance-sheet item, merged across its tags (recent tags first, as for durations). */
+function instantSeries(gaap, tags) {
+  const per = tags.map((t) => factsOf(gaap, t).filter((x) => !x.start && x.end)).filter((f) => f.length);
+  const out = new Map();
+  if (!per.length) return out;
+  const lastEnd = (f) => f.reduce((m, x) => (x.end > m ? x.end : m), '');
+  const newest = per.reduce((m, f) => (lastEnd(f) > m ? lastEnd(f) : m), '');
+  const recent = (f) => days(lastEnd(f), newest) <= 120;
+  for (const f of [...per.filter(recent), ...per.filter((f) => !recent(f))]) for (const x of f) if (!out.has(x.end)) out.set(x.end, x.val);
+  return out;
 }
 
 function buildFinancials(sym, gaap, period) {
-  const dur = Object.fromEntries(Object.entries(DUR).map(([k, tags]) => [k, durationSeries(gaap, tags)]));
+  const dur = Object.fromEntries(Object.entries(DUR).map(([k, tags]) => [k, durationSeries(gaap, tags, k)]));
   const inst = Object.fromEntries(Object.entries(INST).map(([k, tags]) => [k, instantSeries(gaap, tags)]));
   const pick = period === 'annual' ? 'annual' : 'quarter';
-  const anchor = [dur.netIncome, dur.revenue, dur.operatingCashFlow].find((s) => s[pick].size) ?? dur.netIncome;
+  // Anchor on the series with the most recent period (net income, revenue or operating cash flow).
+  const latest = (s) => [...s[pick].keys()].sort().pop() ?? '';
+  const anchor = [dur.netIncome, dur.revenue, dur.operatingCashFlow].filter((s) => s[pick].size).sort((a, b) => (latest(b) > latest(a) ? 1 : latest(b) < latest(a) ? -1 : 0))[0] ?? dur.netIncome;
   const ends = [...anchor[pick].keys()].sort().reverse().slice(0, period === 'annual' ? 8 : 12);
   const near = (m, end) => { if (m.has(end)) return m.get(end); for (const [e, v] of m) if (Math.abs(days(e, end)) <= 7) return v; return undefined; };
   const dv = (k, end) => near(dur[k][pick], end)?.v;
@@ -271,11 +309,12 @@ function buildFinancials(sym, gaap, period) {
       ebitda: op != null && da != null ? op + da : undefined, da, eps: dv('eps', end), epsDiluted: dv('epsDiluted', end), sharesDiluted: dv('sharesDiluted', end),
     } });
     const iv = (k) => near(inst[k], end);
-    const st = iv('shortTermDebt'), lt = iv('longTermDebt'), ta = iv('totalAssets'), eq = iv('equity');
+    const st = iv('shortTermDebt'), lt = iv('longTermDebt'), ta = iv('totalAssets'), tl = iv('totalLiabilities');
+    const eq = iv('equity') ?? (ta != null && tl != null ? ta - tl : undefined);
     balance.push({ date: end, label, items: {
       cash: iv('cash'), shortTermInvestments: iv('shortTermInvestments'), receivables: iv('receivables'), inventory: iv('inventory'), currentAssets: iv('currentAssets'),
       ppe: iv('ppe'), goodwill: iv('goodwill'), totalAssets: ta, currentLiabilities: iv('currentLiabilities'), shortTermDebt: st, longTermDebt: lt,
-      totalDebt: st != null || lt != null ? (st ?? 0) + (lt ?? 0) : undefined, totalLiabilities: iv('totalLiabilities') ?? (ta != null && eq != null ? ta - eq : undefined),
+      totalDebt: st != null || lt != null ? (st ?? 0) + (lt ?? 0) : undefined, totalLiabilities: tl ?? (ta != null && eq != null ? ta - eq : undefined),
       equity: eq, retainedEarnings: iv('retainedEarnings'),
     } });
     const ocf = dv('operatingCashFlow', end), capex = dv('capexPaid', end);
@@ -291,10 +330,14 @@ function buildFinancials(sym, gaap, period) {
 
 function metricsFrom(sym, fin, finQ, price, q) {
   const inc = fin.income, bal = fin.balance, cf = fin.cashflow;
-  const ttm = (k) => { const r = finQ.income.slice(0, 4); return r.length === 4 && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : inc[0]?.items[k]; };
-  const ttmCf = (k) => { const r = finQ.cashflow.slice(0, 4); return r.length === 4 && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : cf[0]?.items[k]; };
+  // Trailing 12 months = the last four quarters, but only when they are back-to-back and at least
+  // as recent as the last annual report; otherwise the last full year is the honest number.
+  const quartersOk = (r) => r.length === 4 && days(r[3].date, r[0].date) > 240 && days(r[3].date, r[0].date) < 300 && (!inc[0] || r[0].date >= inc[0].date);
+  const ttm = (k) => { const r = finQ.income.slice(0, 4); return quartersOk(r) && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : inc[0]?.items[k]; };
+  const ttmCf = (k) => { const r = finQ.cashflow.slice(0, 4); return quartersOk(r) && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : cf[0]?.items[k]; };
   const rev = ttm('revenue'), ni = ttm('netIncome'), op = ttm('operatingIncome'), gp = ttm('grossProfit');
-  const b = finQ.balance[0]?.items ?? bal[0]?.items ?? {};
+  const qFresh = finQ.balance[0] && (!bal[0] || finQ.balance[0].date >= bal[0].date);
+  const b = (qFresh ? finQ.balance[0].items : bal[0]?.items) ?? {};
   const eps = ttm('epsDiluted') ?? ttm('eps');
   const shares = q?.sharesOutstanding ?? inc[0]?.items.sharesDiluted;
   const mcap = q?.marketCap ?? (price && shares ? price * shares : undefined);
@@ -303,7 +346,9 @@ function metricsFrom(sym, fin, finQ, price, q) {
   const g5 = (() => { const a = inc[0]?.items.revenue, p = inc[5]?.items.revenue; return a && p && p > 0 && a > 0 ? (a / p) ** (1 / 5) - 1 : undefined; })();
   const debt = b.totalDebt, cash = (b.cash ?? 0) + (b.shortTermInvestments ?? 0);
   const ev = mcap != null ? mcap + (debt ?? 0) - cash : undefined;
-  const ebitda = op != null ? op + (ttm('da') ?? 0) : undefined;
+  // Without depreciation the "EBITDA" would just be operating profit and the ratio far too high: leave it out.
+  const daT = ttm('da') ?? ttmCf('da');
+  const ebitda = op != null && daT != null ? op + daT : undefined;
   const dpsAnnual = q?.dividendPerShare;
   const pe = q?.pe ?? (price && eps && eps > 0 ? price / eps : undefined);
   const dividends = ttmCf('dividendsPaid');
@@ -352,6 +397,29 @@ async function dbnomicsFind(dataset, q, re) {
   const hit = docs.find((d) => re.test(`${d.series_code} ${d.series_name}`));
   if (!hit) throw new Error('no matching series');
   return dbnomics(`${dataset}/${hit.series_code}`);
+}
+
+/** Find a dataset of a DBnomics provider by name, then a series in it by name. */
+async function dbnomicsSearch(provider, datasetRe, q, seriesRe) {
+  const j = await get(`https://api.db.nomics.world/v22/providers/${provider}`);
+  const flat = []; const walk = (n) => { for (const c of n ?? []) { if (c.code) flat.push(c); walk(c.children); } }; walk(j?.category_tree);
+  const ds = flat.filter((d) => datasetRe.test(`${d.code} ${d.name}`));
+  log(`dbnomics ${provider} datasets matching ${datasetRe}:`, ds.slice(0, 6).map((d) => `${d.code}=${d.name}`).join(' | '));
+  for (const d of ds.slice(0, 4)) { try { return await dbnomicsFind(`${provider}/${d.code}`, q, seriesRe); } catch (e) { log(`  ${d.code}: ${e.message}`); } }
+  throw new Error('not found');
+}
+
+/** Monthly WTI crude price from the EIA's own history table (HTML). */
+async function eiaWti() {
+  const html = await get('https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=RWTC&f=M', { text: true });
+  const out = [];
+  for (const row of html.split(/<tr[^>]*>/i)) {
+    const y = row.match(/>\s*(?:&nbsp;)*\s*((?:19|20)\d{2})\s*</); if (!y) continue;
+    const cells = [...row.matchAll(/<td[^>]*class="B3"[^>]*>([^<]*)<\/td>/gi)].map((m) => m[1].replace(/&nbsp;|,/g, '').trim());
+    cells.slice(0, 12).forEach((c, i) => { if (c && Number.isFinite(+c)) out.push({ date: `${y[1]}-${String(i + 1).padStart(2, '0')}-01`, value: +c }); });
+  }
+  if (out.length < 24) throw new Error('could not read the EIA table');
+  return out.filter((p) => p.date >= '1995-01-01').sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
 /** Recent months straight from the Bureau of Labor Statistics (the DBnomics mirror can lag). */
@@ -534,8 +602,15 @@ async function main() {
       log(`macro ${id} ← BLS (${recent.length} recent, last ${recent[recent.length - 1].date})`);
     }
   } catch (e) { log('BLS direct failed:', e.message); }
-  if (!macro.M2) { try { macro.M2 = await dbnomicsFind('FED/H6', 'M2', /M2.*(seasonally adjusted|SA)\b(?!.*not)/i); log(`macro M2 (${macro.M2.length})`); } catch (e) { log('M2 failed:', e.message); } }
-  if (!macro.RETAIL) { try { macro.RETAIL = await censusRetail(); log(`macro RETAIL ← Census (${macro.RETAIL.length})`); } catch (e) { log('Census retail failed:', e.message); } }
+  if (!macro.M2) { try { macro.M2 = await dbnomicsSearch('FED', /money stock|H\.?6\b/i, 'M2', /M2(?!.*not seasonally)/i); log(`macro M2 (${macro.M2.length})`); } catch (e) { log('M2 failed:', e.message); } }
+  if (!macro.RETAIL) {
+    try { macro.RETAIL = await censusRetail(); log(`macro RETAIL ← Census (${macro.RETAIL.length})`); }
+    catch (e) {
+      log('Census retail failed:', e.message);
+      try { macro.RETAIL = await dbnomicsSearch('CENSUS', /retail/i, 'retail and food services', /retail and food services.*total|44X72/i); } catch (e2) { log('RETAIL via DBnomics failed:', e2.message); }
+    }
+  }
+  try { const w = await eiaWti(); if (!macro.WTI || w[w.length - 1].date > macro.WTI[macro.WTI.length - 1].date) { macro.WTI = w; log(`macro WTI ← EIA (${w.length})`); } } catch (e) { log('EIA WTI failed:', e.message); }
   for (const [id, v] of Object.entries(macro)) log(`macro ${id}: last ${v[v.length - 1]?.date}`);
   if (!macro.FEDFUNDS) {
     try {
@@ -569,4 +644,9 @@ async function main() {
   log('stats', JSON.stringify(stats));
 }
 
-main().catch((e) => { log('FAILED (build continues without a snapshot):', e?.stack ?? e); process.exit(0); });
+export { durationSeries, buildFinancials, metricsFrom };
+
+// Run only when executed directly (the pure helpers above can be imported for checks).
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((e) => { log('FAILED (build continues without a snapshot):', e?.stack ?? e); process.exit(0); });
+}
