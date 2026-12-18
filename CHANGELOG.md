@@ -119,3 +119,8 @@ All amber/green/red/rainbow colours replaced app-wide: blue = accent and gains, 
   - Stooq (browser check), Yahoo (HTTP 429), Nasdaq, Cboe and FRED are blocked from GitHub's servers.
   - DBnomics' BLS copy stopped in January 2025, so recent CPI, unemployment and payrolls come straight from BLS.
   - M2 and retail sales use dynamic lookups and may be missing. They then fall back to a key or to DEMO, labelled.
+- **Fix: company figures from SEC filings:**
+  - Companies switch data labels over the years (e.g. "Revenues" vs "RevenueFromContract…"). The snapshot used only the first label it found, so some series stopped years ago (Broadcom's quarters ended in 2019, Nvidia had no revenue). It now merges all labels and prefers the recent ones.
+  - Full years are taken only from annual reports (Amazon's quarterly reports also include trailing-12-month numbers, which were being counted as years).
+  - Quarterly cash flow is worked out from the year-to-date totals that 10-Qs report. Average share counts are no longer split by subtraction.
+  - Trailing-12-month figures are used only when the last four quarters are back-to-back and recent; otherwise the last full year is shown. EV/EBITDA is left blank when depreciation is missing, instead of being overstated.

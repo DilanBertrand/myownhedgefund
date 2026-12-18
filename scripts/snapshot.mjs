@@ -23,6 +23,7 @@
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = process.argv.find((a, i) => i > 1 && !a.startsWith('--')) ?? join(ROOT, 'public', 'snapshot');
@@ -223,27 +224,56 @@ function factsOf(gaap, tag) {
   return [...by.values()];
 }
 
-/** For each concept, pick the first tag that has data; return period→value maps. */
-function durationSeries(gaap, tags) {
-  for (const t of tags) {
-    const f = factsOf(gaap, t).filter((x) => x.start);
-    if (f.length) {
-      const annual = new Map(), quarter = new Map();
-      for (const x of f) {
-        const d = days(x.start, x.end);
-        if (d > 340 && d < 390) annual.set(x.end, { v: x.val, start: x.start });
-        else if (d > 80 && d < 100) quarter.set(x.end, { v: x.val, start: x.start });
-      }
-      // Q4 is rarely filed as its own number: derive it as full year minus Q1–Q3.
-      for (const [end, a] of annual) {
-        if (quarter.has(end)) continue;
-        const qs = [...quarter.entries()].filter(([e, q]) => q.start >= a.start && e < end);
-        if (qs.length === 3) quarter.set(end, { v: a.v - qs.reduce((s, [, q]) => s + q.v, 0), start: '' });
-      }
-      return { annual, quarter, tag: t };
+/** Concepts that are not sums over time (an average share count), so they cannot be split by subtraction. */
+const NOT_ADDITIVE = new Set(['sharesDiluted']);
+
+/**
+ * Period→value maps for one concept, merged across all of its tags.
+ * Companies switch tags over the years (e.g. "Revenues" ↔ "RevenueFromContract…"), so taking only
+ * the first tag with any data can leave a series that silently stops years ago. Tags whose data is
+ * recent are preferred (in list order); older tags only fill periods the recent ones lack.
+ * Full years come only from annual reports (10-K): some 10-Qs also file trailing-12-month numbers.
+ * Cash-flow items in 10-Qs are year-to-date (6 and 9 months), so Q2/Q3/Q4 are derived by subtraction.
+ */
+function durationSeries(gaap, tags, key) {
+  const per = tags.map((t, i) => ({ i, f: factsOf(gaap, t).filter((x) => x.start && x.end) })).filter((x) => x.f.length);
+  const annual = new Map(), quarter = new Map(), ytd6 = new Map(), ytd9 = new Map();
+  if (!per.length) return { annual, quarter };
+  const lastEnd = (x) => x.f.reduce((m, f) => (f.end > m ? f.end : m), '');
+  const newest = per.reduce((m, x) => (lastEnd(x) > m ? lastEnd(x) : m), '');
+  const recent = (x) => days(lastEnd(x), newest) <= 120;
+  const ordered = [...per.filter(recent), ...per.filter((x) => !recent(x))];
+  const put = (m, k, v) => { if (!m.has(k)) m.set(k, v); };
+  for (const { f } of ordered) {
+    for (const x of f) {
+      const d = days(x.start, x.end), v = { v: x.val, start: x.start };
+      if (d > 340 && d < 390) { if (/^10-K/.test(x.form ?? '')) put(annual, x.end, v); }
+      else if (d > 80 && d < 100) put(quarter, x.end, v);
+      else if (d > 170 && d < 200) put(ytd6, x.end, v);
+      else if (d > 260 && d < 290) put(ytd9, x.end, v);
     }
   }
-  return { annual: new Map(), quarter: new Map() };
+  if (!NOT_ADDITIVE.has(key)) {
+    const sameStart = (m, start) => { for (const [e, x] of m) if (Math.abs(days(x.start, start)) <= 7) return [e, x]; return undefined; };
+    const derive = (big, small) => {
+      for (const [end, b] of big) {
+        if ([...quarter.keys()].some((e) => Math.abs(days(e, end)) <= 7)) continue;
+        const s = sameStart(small, b.start);
+        if (s && days(s[0], end) > 70 && days(s[0], end) < 110) quarter.set(end, { v: b.v - s[1].v, start: s[0] });
+      }
+    };
+    const q1s = new Map([...quarter].map(([e, x]) => [e, x]));
+    derive(ytd6, q1s);      // Q2 = first half − Q1
+    derive(ytd9, ytd6);     // Q3 = nine months − first half
+    derive(annual, ytd9);   // Q4 = full year − nine months
+    // Fallback for Q4: full year minus three filed quarters.
+    for (const [end, a] of annual) {
+      if ([...quarter.keys()].some((e) => Math.abs(days(e, end)) <= 7)) continue;
+      const qs = [...quarter.entries()].filter(([e, q]) => q.start >= a.start && e < end);
+      if (qs.length === 3) quarter.set(end, { v: a.v - qs.reduce((s, [, q]) => s + q.v, 0), start: '' });
+    }
+  }
+  return { annual, quarter };
 }
 function instantSeries(gaap, tags) {
   for (const t of tags) {
@@ -254,10 +284,12 @@ function instantSeries(gaap, tags) {
 }
 
 function buildFinancials(sym, gaap, period) {
-  const dur = Object.fromEntries(Object.entries(DUR).map(([k, tags]) => [k, durationSeries(gaap, tags)]));
+  const dur = Object.fromEntries(Object.entries(DUR).map(([k, tags]) => [k, durationSeries(gaap, tags, k)]));
   const inst = Object.fromEntries(Object.entries(INST).map(([k, tags]) => [k, instantSeries(gaap, tags)]));
   const pick = period === 'annual' ? 'annual' : 'quarter';
-  const anchor = [dur.netIncome, dur.revenue, dur.operatingCashFlow].find((s) => s[pick].size) ?? dur.netIncome;
+  // Anchor on the series with the most recent period (net income, revenue or operating cash flow).
+  const latest = (s) => [...s[pick].keys()].sort().pop() ?? '';
+  const anchor = [dur.netIncome, dur.revenue, dur.operatingCashFlow].filter((s) => s[pick].size).sort((a, b) => (latest(b) > latest(a) ? 1 : latest(b) < latest(a) ? -1 : 0))[0] ?? dur.netIncome;
   const ends = [...anchor[pick].keys()].sort().reverse().slice(0, period === 'annual' ? 8 : 12);
   const near = (m, end) => { if (m.has(end)) return m.get(end); for (const [e, v] of m) if (Math.abs(days(e, end)) <= 7) return v; return undefined; };
   const dv = (k, end) => near(dur[k][pick], end)?.v;
@@ -291,10 +323,14 @@ function buildFinancials(sym, gaap, period) {
 
 function metricsFrom(sym, fin, finQ, price, q) {
   const inc = fin.income, bal = fin.balance, cf = fin.cashflow;
-  const ttm = (k) => { const r = finQ.income.slice(0, 4); return r.length === 4 && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : inc[0]?.items[k]; };
-  const ttmCf = (k) => { const r = finQ.cashflow.slice(0, 4); return r.length === 4 && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : cf[0]?.items[k]; };
+  // Trailing 12 months = the last four quarters, but only when they are back-to-back and at least
+  // as recent as the last annual report; otherwise the last full year is the honest number.
+  const quartersOk = (r) => r.length === 4 && days(r[3].date, r[0].date) > 240 && days(r[3].date, r[0].date) < 300 && (!inc[0] || r[0].date >= inc[0].date);
+  const ttm = (k) => { const r = finQ.income.slice(0, 4); return quartersOk(r) && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : inc[0]?.items[k]; };
+  const ttmCf = (k) => { const r = finQ.cashflow.slice(0, 4); return quartersOk(r) && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : cf[0]?.items[k]; };
   const rev = ttm('revenue'), ni = ttm('netIncome'), op = ttm('operatingIncome'), gp = ttm('grossProfit');
-  const b = finQ.balance[0]?.items ?? bal[0]?.items ?? {};
+  const qFresh = finQ.balance[0] && (!bal[0] || finQ.balance[0].date >= bal[0].date);
+  const b = (qFresh ? finQ.balance[0].items : bal[0]?.items) ?? {};
   const eps = ttm('epsDiluted') ?? ttm('eps');
   const shares = q?.sharesOutstanding ?? inc[0]?.items.sharesDiluted;
   const mcap = q?.marketCap ?? (price && shares ? price * shares : undefined);
@@ -303,7 +339,9 @@ function metricsFrom(sym, fin, finQ, price, q) {
   const g5 = (() => { const a = inc[0]?.items.revenue, p = inc[5]?.items.revenue; return a && p && p > 0 && a > 0 ? (a / p) ** (1 / 5) - 1 : undefined; })();
   const debt = b.totalDebt, cash = (b.cash ?? 0) + (b.shortTermInvestments ?? 0);
   const ev = mcap != null ? mcap + (debt ?? 0) - cash : undefined;
-  const ebitda = op != null ? op + (ttm('da') ?? 0) : undefined;
+  // Without depreciation the "EBITDA" would just be operating profit and the ratio far too high: leave it out.
+  const daT = ttm('da') ?? ttmCf('da');
+  const ebitda = op != null && daT != null ? op + daT : undefined;
   const dpsAnnual = q?.dividendPerShare;
   const pe = q?.pe ?? (price && eps && eps > 0 ? price / eps : undefined);
   const dividends = ttmCf('dividendsPaid');
@@ -599,4 +637,9 @@ async function main() {
   log('stats', JSON.stringify(stats));
 }
 
-main().catch((e) => { log('FAILED (build continues without a snapshot):', e?.stack ?? e); process.exit(0); });
+export { durationSeries, buildFinancials, metricsFrom };
+
+// Run only when executed directly (the pure helpers above can be imported for checks).
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((e) => { log('FAILED (build continues without a snapshot):', e?.stack ?? e); process.exit(0); });
+}
