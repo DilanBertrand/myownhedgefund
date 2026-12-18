@@ -175,6 +175,21 @@ async function cikFor(sym, name) {
   return undefined;
 }
 
+/** Old SEC filer numbers for companies that moved to a new holding company (ticker now on a new CIK). */
+const PREDECESSOR = { XOM: '0000034088' }; // Exxon Mobil Corp → ExxonMobil Holdings Corp (2026)
+
+/** Merge two companies' us-gaap facts tag by tag (both kept; factsOf picks the latest filing per period). */
+function mergeFacts(older, newer) {
+  const out = { ...older };
+  for (const [tag, c] of Object.entries(newer)) {
+    if (!out[tag]) { out[tag] = c; continue; }
+    const units = { ...out[tag].units };
+    for (const [u, arr] of Object.entries(c.units ?? {})) units[u] = [...(units[u] ?? []), ...arr];
+    out[tag] = { ...out[tag], units };
+  }
+  return out;
+}
+
 const DUR = {
   revenue: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'RevenuesNetOfInterestExpense'],
   costOfRevenue: ['CostOfRevenue', 'CostOfGoodsAndServicesSold', 'CostOfGoodsSold'],
@@ -533,8 +548,14 @@ async function main() {
         get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, { ua: UA_SEC, timeout: 45000 }),
         get(`https://data.sec.gov/submissions/CIK${cik}.json`, { ua: UA_SEC }).catch(() => undefined),
       ]);
-      const gaap = facts?.facts?.['us-gaap'];
+      let gaap = facts?.facts?.['us-gaap'];
       if (!gaap) throw new Error('no us-gaap facts');
+      // A company that re-formed as a new holding company files under a new number with little history:
+      // merge in the old filer's facts (the newer filing wins wherever both cover the same period).
+      if (PREDECESSOR[u.symbol]) {
+        const old = await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${PREDECESSOR[u.symbol]}.json`, { ua: UA_SEC, timeout: 45000 }).catch(() => undefined);
+        if (old?.facts?.['us-gaap']) gaap = mergeFacts(old.facts['us-gaap'], gaap);
+      }
       const annual = buildFinancials(u.symbol, gaap, 'annual');
       const quarter = buildFinancials(u.symbol, gaap, 'quarter');
       const bars = priceMeta[u.symbol];
@@ -650,7 +671,7 @@ async function main() {
   log('stats', JSON.stringify(stats));
 }
 
-export { durationSeries, buildFinancials, metricsFrom, cikFor };
+export { durationSeries, buildFinancials, metricsFrom, cikFor, mergeFacts };
 
 // Run only when executed directly (the pure helpers above can be imported for checks).
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,10 +1,10 @@
-import { readFile } from 'node:fs/promises';
-import { cikFor } from './snapshot.mjs';
-const src = await readFile('src/lib/data/universe.ts', 'utf8');
-const eq = [...src.matchAll(/\['([A-Z.]+)', '([^']+)', '[^']+'\]/g)].map((m) => [m[1], m[2]]);
-let ok = 0; const miss = [];
-for (const [sym, name] of eq) { const c = await cikFor(sym, name); if (c) ok++; else miss.push(sym); if (['XOM', 'BRK.B', 'GOOGL', 'JPM', 'C'].includes(sym)) console.log('CIK', sym, c); await new Promise((r) => setTimeout(r, 120)); }
-console.log('RESULT ok', ok, 'of', eq.length, 'missing', miss.join(' ') || 'none');
+import { buildFinancials, metricsFrom, mergeFacts } from './snapshot.mjs';
 const UA = 'TerminalEduSnapshot/1.0 (open-source educational app; daily snapshot)';
-const r = await fetch('https://efts.sec.gov/LATEST/search-index?keysTyped=XOM', { headers: { 'User-Agent': UA } });
-console.log('XOMHITS', JSON.stringify((await r.json()).hits.hits.slice(0, 4).map((h) => [h._id, h._source.entity, h._source.tickers])));
+const f = async (c) => (await (await fetch(`https://data.sec.gov/api/xbrl/companyfacts/CIK${c}.json`, { headers: { 'User-Agent': UA } })).json()).facts['us-gaap'];
+const g = mergeFacts(await f('0000034088'), await f('0002115436'));
+const a = buildFinancials('XOM', g, 'annual'), q = buildFinancials('XOM', g, 'quarter');
+console.log('XA', JSON.stringify(a.income.slice(0, 3).map((r) => [r.date, r.items.revenue, r.items.netIncome])));
+console.log('XQ', JSON.stringify(q.income.slice(0, 6).map((r) => [r.date, r.items.revenue, r.items.netIncome])));
+console.log('XB', JSON.stringify(q.balance.slice(0, 2).map((r) => [r.date, r.items.equity, r.items.totalDebt])));
+const m = metricsFrom('XOM', a, q, 150.13, { marketCap: 612414000000, pe: 15.4 });
+console.log('XM', JSON.stringify({ rev: m.revenue, ps: m.ps, roe: m.roe, om: m.operatingMargin, nm: m.netMargin, evE: m.evEbitda, g: m.revenueGrowth }));
