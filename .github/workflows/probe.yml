@@ -1,0 +1,23 @@
+name: probe
+on:
+  push:
+    branches: [probe-snap]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/snapshot.mjs out
+      - run: |
+          set +e
+          du -sh out; ls out | head; ls out/px | wc -l; ls out/fund | wc -l; du -sh out/px out/fund out/*.json
+          echo "--- index"; head -c 1500 out/index.json; echo
+          echo "--- AAPL px"; head -c 300 out/px/AAPL.json; echo
+          echo "--- AAPL fund"; node -e "const f=require('./out/fund/AAPL.json');console.log(JSON.stringify(f.profile));console.log(JSON.stringify(f.metrics));console.log(JSON.stringify(f.annual.income[0]));console.log(JSON.stringify(f.quarter.income.slice(0,4).map(p=>[p.label,p.items.revenue,p.items.netIncome])));console.log(JSON.stringify(f.annual.balance[0]));console.log(JSON.stringify(f.annual.cashflow[0]))"
+          echo "--- JPM fund"; node -e "const f=require('./out/fund/JPM.json');console.log(JSON.stringify(f.metrics));console.log(JSON.stringify(f.annual.income[0]))"
+          echo "--- BRK.B"; node -e "const f=require('./out/fund/BRK.B.json');console.log(JSON.stringify(f.metrics))"; head -c 200 out/px/BRK.B.json; echo
+          echo "--- SPY fund"; cat out/fund/SPY.json; echo
+          echo "--- news"; node -e "const n=require('./out/news.json');console.log(Object.keys(n).length, JSON.stringify(n._market?.[0]), JSON.stringify(n.AAPL?.[0]))"
+          echo "--- macro"; node -e "const m=require('./out/macro.json');for(const k in m)console.log(k,m[k].length,JSON.stringify(m[k].slice(-2)))"

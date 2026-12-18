@@ -1,0 +1,520 @@
+#!/usr/bin/env node
+/**
+ * Builds the OFFLINE MARKET SNAPSHOT: real end-of-day data saved as small JSON
+ * files inside the website, so the app has real numbers with no API keys and
+ * with no internet (after "Save for offline").
+ *
+ * Runs on GitHub's build server before every deploy and once a day on a
+ * schedule. Uses only free sources that need no key:
+ *   - Stock & ETF daily prices ...... stockanalysis.com (fallback: CNBC)
+ *   - Valuation figures (P/E, yield)  CNBC delayed quotes
+ *   - Financial statements .......... SEC EDGAR XBRL "company facts" (official)
+ *   - Crypto daily prices ........... Binance public market-data mirror
+ *   - Currency rates ................ ECB via Frankfurter
+ *   - Treasury yield curves ......... US Treasury (official CSV)
+ *   - Economic series ............... DBnomics (BLS, Fed, BEA mirrors)
+ *   - Headlines ..................... Google News RSS
+ *
+ * It never fails the build: anything that cannot be fetched is skipped and the
+ * app falls back to the next source (saved copy → DEMO, clearly labelled).
+ *
+ * Usage: node scripts/snapshot.mjs [outDir=public/snapshot] [--quick]
+ */
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = process.argv.find((a, i) => i > 1 && !a.startsWith('--')) ?? join(ROOT, 'public', 'snapshot');
+const QUICK = process.argv.includes('--quick');
+const UA_BROWSER = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+// SEC asks automated clients to identify themselves. No personal details here.
+const UA_SEC = 'TerminalEduSnapshot/1.0 (open-source educational app; daily snapshot)';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log('[snapshot]', ...a);
+const stats = {};
+const tally = (k, ok) => { stats[k] ??= { ok: 0, fail: 0 }; stats[k][ok ? 'ok' : 'fail']++; };
+
+async function get(url, { ua = UA_BROWSER, text = false, timeout = 20000, tries = 2 } = {}) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': ua, Accept: text ? '*/*' : 'application/json,*/*' }, signal: AbortSignal.timeout(timeout) });
+      if (res.status === 429 || res.status >= 500) { last = new Error(`HTTP ${res.status}`); await sleep(1500 * (i + 1)); continue; }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return text ? await res.text() : await res.json();
+    } catch (e) { last = e; if (i < tries - 1) await sleep(800); }
+  }
+  throw last;
+}
+
+/** Run fn over items with limited concurrency and a pause between starts. */
+async function pool(items, n, gapMs, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (i < items.length) {
+      const k = i++;
+      try { out[k] = await fn(items[k], k); } catch (e) { out[k] = undefined; }
+      if (gapMs) await sleep(gapMs);
+    }
+  }));
+  return out;
+}
+
+const files = [];
+async function save(rel, data) {
+  const p = join(OUT, rel);
+  await mkdir(dirname(p), { recursive: true });
+  await writeFile(p, JSON.stringify(data));
+  files.push(rel);
+}
+
+const r2 = (x) => (x == null || !Number.isFinite(+x) ? null : +(+x).toFixed(Math.abs(+x) < 1 ? 6 : Math.abs(+x) < 10 ? 4 : 2));
+const day = (ms) => Math.round(ms / 86_400_000);
+const fname = (sym) => sym.replace(/[^A-Za-z0-9.-]/g, '_');
+
+/* --------------------------- Universe (from the app) --------------------------- */
+
+async function universe() {
+  const src = await readFile(join(ROOT, 'src/lib/data/universe.ts'), 'utf8');
+  const block = (name) => {
+    const m = src.match(new RegExp(`const ${name}[^=]*=\\s*\\[([\\s\\S]*?)\\n\\];`));
+    return m ? [...m[1].matchAll(/\['([^']+)',\s*'((?:[^'\\]|\\.)*)'(?:,\s*'([^']+)')?\]|\['([^']+)',\s*"([^"]+)"(?:,\s*'([^']+)')?\]/g)].map((x) => ({ symbol: x[1] ?? x[4], name: x[2] ?? x[5], sector: x[3] ?? x[6] })) : [];
+  };
+  const extra = (await readFile(join(ROOT, 'snapshot-extra.txt'), 'utf8').catch(() => ''))
+    .split(/\s+/).map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z][A-Z0-9.]{0,9}$/.test(s));
+  const eq = block('EQ');
+  const etf = block('ETF');
+  for (const s of extra) if (!eq.some((e) => e.symbol === s) && !etf.some((e) => e.symbol === s)) eq.push({ symbol: s, name: s });
+  return { eq, etf, crypto: block('CRYPTO') };
+}
+
+/* --------------------------- Equity & ETF prices --------------------------- */
+
+async function stockanalysis(sym, isEtf) {
+  const s = sym.toLowerCase();
+  const j = await get(`https://stockanalysis.com/api/symbol/${isEtf ? 'e' : 's'}/${encodeURIComponent(s)}/history?period=daily&range=5Y`);
+  const rows = Array.isArray(j?.data) ? j.data : Array.isArray(j?.data?.data) ? j.data.data : [];
+  const bars = rows.map((r) => ({ t: Date.parse(r.t), o: +r.o, h: +r.h, l: +r.l, c: +r.c, v: +(r.v ?? 0) }))
+    .filter((b) => Number.isFinite(b.t) && Number.isFinite(b.c) && b.c > 0).sort((a, b) => a.t - b.t);
+  if (bars.length < 20) throw new Error('too few rows');
+  return bars;
+}
+
+async function cnbcBars(sym) {
+  const j = await get(`https://ts-api.cnbc.com/harmony/app/charts/5Y.json?symbol=${encodeURIComponent(sym)}`);
+  const bars = (j?.barData?.priceBars ?? []).map((b) => ({ t: +b.tradeTimeinMills, o: +b.open, h: +b.high, l: +b.low, c: +b.close, v: +(b.volume ?? 0) }))
+    .filter((b) => Number.isFinite(b.t) && b.c > 0).sort((a, b) => a.t - b.t);
+  if (bars.length < 20) throw new Error('too few rows');
+  return bars;
+}
+
+function packBars(sym, src, bars) {
+  return { s: sym, src, t: bars.map((b) => day(b.t)), o: bars.map((b) => r2(b.o)), h: bars.map((b) => r2(b.h)), l: bars.map((b) => r2(b.l)), c: bars.map((b) => r2(b.c)), v: bars.map((b) => Math.round(b.v || 0)) };
+}
+
+/* --------------------------- CNBC quote figures --------------------------- */
+
+const pnum = (x) => {
+  if (x == null) return undefined;
+  const s = String(x).replace(/[,$%\s]/g, '');
+  const m = s.match(/^(-?[\d.]+)([KMBT])?$/i);
+  if (!m) return undefined;
+  const mult = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[(m[2] ?? '').toUpperCase()] ?? 1;
+  const v = +m[1] * mult;
+  return Number.isFinite(v) ? v : undefined;
+};
+
+async function cnbcQuotes(symbols) {
+  const out = {};
+  for (let i = 0; i < symbols.length; i += 20) {
+    const batch = symbols.slice(i, i + 20);
+    try {
+      const j = await get(`https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=${encodeURIComponent(batch.join('|'))}&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1`);
+      const qs = j?.FormattedQuoteResult?.FormattedQuote ?? [];
+      if (i === 0 && qs[0]) log('CNBC quote fields:', Object.keys(qs[0]).join(','));
+      for (const q of [].concat(qs)) {
+        if (!q?.symbol) continue;
+        const f = q.FundamentalData ?? {};
+        const pick = (...ks) => { for (const k of ks) { const v = pnum(q[k] ?? f[k]); if (v !== undefined) return v; } return undefined; };
+        const dy = pick('dividendyield', 'yield', 'DIV_YIELD');
+        out[q.symbol] = {
+          name: q.name, exchange: q.exchange, currency: q.currencyCode,
+          price: pick('last'), marketCap: pick('mktcapView', 'mktcap', 'MKTCAP'), pe: pick('pe', 'PE', 'peratio'), forwardPe: pick('fpe', 'FPE'),
+          eps: pick('eps', 'EPS'), beta: pick('beta', 'BETA'), dividendYield: dy !== undefined ? dy / 100 : undefined, dividendPerShare: pick('dividend', 'DIVIDEND'),
+          high52: pick('yrhiprice', 'yrhi'), low52: pick('yrloprice', 'yrlo'), sharesOutstanding: pick('sharesout', 'SHARESOUT'),
+        };
+        tally('cnbc-quote', true);
+      }
+    } catch (e) { log('CNBC quote batch failed:', e.message); tally('cnbc-quote', false); }
+    await sleep(400);
+  }
+  return out;
+}
+
+/* --------------------------- SEC EDGAR fundamentals --------------------------- */
+
+async function cikFor(sym) {
+  const q = sym.replace('.', '-');
+  const j = await get(`https://efts.sec.gov/LATEST/search-index?keysTyped=${encodeURIComponent(q)}`, { ua: UA_SEC });
+  const hits = j?.hits?.hits ?? [];
+  const norm = (t) => String(t ?? '').toUpperCase().replace(/[.-]/g, '');
+  const want = norm(sym);
+  const exact = hits.find((h) => [].concat(h?._source?.tickers ?? h?._source?.ticker ?? []).some((t) => norm(t) === want));
+  const h = exact ?? hits[0];
+  return h ? String(h._id).padStart(10, '0') : undefined;
+}
+
+const DUR = {
+  revenue: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'RevenuesNetOfInterestExpense'],
+  costOfRevenue: ['CostOfRevenue', 'CostOfGoodsAndServicesSold', 'CostOfGoodsSold'],
+  grossProfit: ['GrossProfit'],
+  rnd: ['ResearchAndDevelopmentExpense', 'ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost'],
+  sga: ['SellingGeneralAndAdministrativeExpense'],
+  operatingIncome: ['OperatingIncomeLoss'],
+  interestExpense: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt'],
+  pretaxIncome: ['IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest', 'IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments'],
+  incomeTax: ['IncomeTaxExpenseBenefit'],
+  netIncome: ['NetIncomeLoss', 'ProfitLoss'],
+  da: ['DepreciationDepletionAndAmortization', 'DepreciationAndAmortization', 'DepreciationAmortizationAndAccretionNet', 'Depreciation'],
+  eps: ['EarningsPerShareBasic'],
+  epsDiluted: ['EarningsPerShareDiluted'],
+  sharesDiluted: ['WeightedAverageNumberOfDilutedSharesOutstanding'],
+  operatingCashFlow: ['NetCashProvidedByUsedInOperatingActivities', 'NetCashProvidedByUsedInOperatingActivitiesContinuingOperations'],
+  capexPaid: ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets'],
+  dividendsPaidPos: ['PaymentsOfDividends', 'PaymentsOfDividendsCommonStock'],
+  buybacksPos: ['PaymentsForRepurchaseOfCommonStock'],
+  sbc: ['ShareBasedCompensation', 'AllocatedShareBasedCompensationExpense'],
+  dps: ['CommonStockDividendsPerShareDeclared', 'CommonStockDividendsPerShareCashPaid'],
+};
+const INST = {
+  cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'],
+  shortTermInvestments: ['ShortTermInvestments', 'MarketableSecuritiesCurrent', 'AvailableForSaleSecuritiesDebtSecuritiesCurrent'],
+  receivables: ['AccountsReceivableNetCurrent'],
+  inventory: ['InventoryNet'],
+  currentAssets: ['AssetsCurrent'],
+  ppe: ['PropertyPlantAndEquipmentNet'],
+  goodwill: ['Goodwill'],
+  totalAssets: ['Assets'],
+  currentLiabilities: ['LiabilitiesCurrent'],
+  shortTermDebt: ['LongTermDebtCurrent', 'DebtCurrent', 'ShortTermBorrowings', 'CommercialPaper'],
+  longTermDebt: ['LongTermDebtNoncurrent', 'LongTermDebt', 'LongTermDebtAndCapitalLeaseObligations'],
+  totalLiabilities: ['Liabilities'],
+  equity: ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'],
+  retainedEarnings: ['RetainedEarningsAccumulatedDeficit'],
+};
+
+const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 86_400_000;
+
+/** Facts of one concept, deduplicated by period (latest filing wins). */
+function factsOf(gaap, tag) {
+  const c = gaap?.[tag]; if (!c) return [];
+  const unit = c.units?.USD ?? c.units?.['USD/shares'] ?? c.units?.shares ?? Object.values(c.units ?? {})[0] ?? [];
+  const by = new Map();
+  for (const f of unit) {
+    if (!/^10-[KQ]/.test(f.form ?? '')) continue;
+    const k = `${f.start ?? ''}|${f.end}`;
+    const prev = by.get(k);
+    if (!prev || (f.filed ?? '') > (prev.filed ?? '')) by.set(k, f);
+  }
+  return [...by.values()];
+}
+
+/** For each concept, pick the first tag that has data; return period→value maps. */
+function durationSeries(gaap, tags) {
+  for (const t of tags) {
+    const f = factsOf(gaap, t).filter((x) => x.start);
+    if (f.length) {
+      const annual = new Map(), quarter = new Map();
+      for (const x of f) {
+        const d = days(x.start, x.end);
+        if (d > 340 && d < 390) annual.set(x.end, { v: x.val, start: x.start });
+        else if (d > 80 && d < 100) quarter.set(x.end, { v: x.val, start: x.start });
+      }
+      // Q4 is rarely filed as its own number: derive it as full year minus Q1–Q3.
+      for (const [end, a] of annual) {
+        if (quarter.has(end)) continue;
+        const qs = [...quarter.entries()].filter(([e, q]) => q.start >= a.start && e < end);
+        if (qs.length === 3) quarter.set(end, { v: a.v - qs.reduce((s, [, q]) => s + q.v, 0), start: '' });
+      }
+      return { annual, quarter, tag: t };
+    }
+  }
+  return { annual: new Map(), quarter: new Map() };
+}
+function instantSeries(gaap, tags) {
+  for (const t of tags) {
+    const f = factsOf(gaap, t).filter((x) => !x.start);
+    if (f.length) return new Map(f.map((x) => [x.end, x.val]));
+  }
+  return new Map();
+}
+
+function buildFinancials(sym, gaap, period) {
+  const dur = Object.fromEntries(Object.entries(DUR).map(([k, tags]) => [k, durationSeries(gaap, tags)]));
+  const inst = Object.fromEntries(Object.entries(INST).map(([k, tags]) => [k, instantSeries(gaap, tags)]));
+  const pick = period === 'annual' ? 'annual' : 'quarter';
+  const anchor = [dur.netIncome, dur.revenue, dur.operatingCashFlow].find((s) => s[pick].size) ?? dur.netIncome;
+  const ends = [...anchor[pick].keys()].sort().reverse().slice(0, period === 'annual' ? 8 : 12);
+  const near = (m, end) => { if (m.has(end)) return m.get(end); for (const [e, v] of m) if (Math.abs(days(e, end)) <= 7) return v; return undefined; };
+  const dv = (k, end) => near(dur[k][pick], end)?.v;
+  const income = [], balance = [], cashflow = [];
+  for (const end of ends) {
+    const label = period === 'annual' ? end.slice(0, 4) : end.slice(0, 7);
+    const rev = dv('revenue', end), cogs = dv('costOfRevenue', end), op = dv('operatingIncome', end), da = dv('da', end);
+    income.push({ date: end, label, items: {
+      revenue: rev, costOfRevenue: cogs, grossProfit: dv('grossProfit', end) ?? (rev != null && cogs != null ? rev - cogs : undefined), rnd: dv('rnd', end), sga: dv('sga', end),
+      operatingIncome: op, interestExpense: dv('interestExpense', end), pretaxIncome: dv('pretaxIncome', end), incomeTax: dv('incomeTax', end), netIncome: dv('netIncome', end),
+      ebitda: op != null && da != null ? op + da : undefined, da, eps: dv('eps', end), epsDiluted: dv('epsDiluted', end), sharesDiluted: dv('sharesDiluted', end),
+    } });
+    const iv = (k) => near(inst[k], end);
+    const st = iv('shortTermDebt'), lt = iv('longTermDebt'), ta = iv('totalAssets'), eq = iv('equity');
+    balance.push({ date: end, label, items: {
+      cash: iv('cash'), shortTermInvestments: iv('shortTermInvestments'), receivables: iv('receivables'), inventory: iv('inventory'), currentAssets: iv('currentAssets'),
+      ppe: iv('ppe'), goodwill: iv('goodwill'), totalAssets: ta, currentLiabilities: iv('currentLiabilities'), shortTermDebt: st, longTermDebt: lt,
+      totalDebt: st != null || lt != null ? (st ?? 0) + (lt ?? 0) : undefined, totalLiabilities: iv('totalLiabilities') ?? (ta != null && eq != null ? ta - eq : undefined),
+      equity: eq, retainedEarnings: iv('retainedEarnings'),
+    } });
+    const ocf = dv('operatingCashFlow', end), capex = dv('capexPaid', end);
+    const neg = (x) => (x == null ? undefined : -Math.abs(x));
+    cashflow.push({ date: end, label, items: {
+      operatingCashFlow: ocf, capex: neg(capex), freeCashFlow: ocf != null ? ocf - Math.abs(capex ?? 0) : undefined, dividendsPaid: neg(dv('dividendsPaidPos', end)),
+      buybacks: neg(dv('buybacksPos', end)), sbc: dv('sbc', end), da, netIncome: dv('netIncome', end),
+    } });
+  }
+  const strip = (rows) => rows.map((r) => ({ ...r, items: Object.fromEntries(Object.entries(r.items).filter(([, v]) => v != null && Number.isFinite(v))) }));
+  return { symbol: sym, currency: 'USD', income: strip(income), balance: strip(balance), cashflow: strip(cashflow), dps: dur.dps };
+}
+
+function metricsFrom(sym, fin, finQ, price, q) {
+  const inc = fin.income, bal = fin.balance, cf = fin.cashflow;
+  const ttm = (k) => { const r = finQ.income.slice(0, 4); return r.length === 4 && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : inc[0]?.items[k]; };
+  const ttmCf = (k) => { const r = finQ.cashflow.slice(0, 4); return r.length === 4 && r.every((p) => p.items[k] != null) ? r.reduce((s, p) => s + p.items[k], 0) : cf[0]?.items[k]; };
+  const rev = ttm('revenue'), ni = ttm('netIncome'), op = ttm('operatingIncome'), gp = ttm('grossProfit');
+  const b = finQ.balance[0]?.items ?? bal[0]?.items ?? {};
+  const eps = ttm('epsDiluted') ?? ttm('eps');
+  const shares = q?.sharesOutstanding ?? inc[0]?.items.sharesDiluted;
+  const mcap = q?.marketCap ?? (price && shares ? price * shares : undefined);
+  const div = (a, c) => (a != null && c ? a / c : undefined);
+  const g = (k) => { const a = inc[0]?.items[k], p = inc[1]?.items[k]; return a != null && p ? a / Math.abs(p) - 1 : undefined; };
+  const g5 = (() => { const a = inc[0]?.items.revenue, p = inc[5]?.items.revenue; return a && p && p > 0 && a > 0 ? (a / p) ** (1 / 5) - 1 : undefined; })();
+  const debt = b.totalDebt, cash = (b.cash ?? 0) + (b.shortTermInvestments ?? 0);
+  const ev = mcap != null ? mcap + (debt ?? 0) - cash : undefined;
+  const ebitda = op != null ? op + (ttm('da') ?? 0) : undefined;
+  const dpsAnnual = q?.dividendPerShare;
+  const pe = q?.pe ?? (price && eps && eps > 0 ? price / eps : undefined);
+  const dividends = ttmCf('dividendsPaid');
+  return Object.fromEntries(Object.entries({
+    symbol: sym, price, marketCap: mcap, enterpriseValue: ev, pe, forwardPe: q?.forwardPe, pb: div(mcap, b.equity), ps: div(mcap, rev),
+    evEbitda: ebitda && ebitda > 0 ? div(ev, ebitda) : undefined, evRevenue: div(ev, rev), eps,
+    dividendYield: q?.dividendYield ?? (dividends && mcap ? Math.abs(dividends) / mcap : undefined), dividendPerShare: dpsAnnual,
+    payoutRatio: dividends != null && ni && ni > 0 ? Math.abs(dividends) / ni : undefined,
+    roe: div(ni, b.equity), roa: div(ni, b.totalAssets), grossMargin: div(gp, rev), operatingMargin: div(op, rev), netMargin: div(ni, rev),
+    revenueGrowth: g('revenue'), epsGrowth: g('epsDiluted') ?? g('eps'), revenueGrowth5y: g5, debtToEquity: div(debt, b.equity),
+    currentRatio: div(b.currentAssets, b.currentLiabilities), beta: q?.beta, high52: q?.high52, low52: q?.low52,
+    bookValuePerShare: div(b.equity, shares), revenuePerShare: div(rev, shares), ebitda, revenue: rev,
+  }).filter(([, v]) => v !== undefined && v !== null && (typeof v !== 'number' || Number.isFinite(v))));
+}
+
+/* --------------------------- Other datasets --------------------------- */
+
+const TENORS = [['1 Mo', '1M', 1 / 12], ['2 Mo', '2M', 2 / 12], ['3 Mo', '3M', 0.25], ['4 Mo', '4M', 4 / 12], ['6 Mo', '6M', 0.5], ['1 Yr', '1Y', 1], ['2 Yr', '2Y', 2], ['3 Yr', '3Y', 3], ['5 Yr', '5Y', 5], ['7 Yr', '7Y', 7], ['10 Yr', '10Y', 10], ['20 Yr', '20Y', 20], ['30 Yr', '30Y', 30]];
+function parseTreasury(csv) {
+  const lines = csv.trim().split(/\r?\n/);
+  const header = lines[0].split(',').map((h) => h.replace(/"/g, '').trim());
+  return lines.slice(1).map((line) => {
+    const cells = line.split(',').map((c) => c.replace(/"/g, '').trim());
+    const [m, d, y] = cells[0].split('/');
+    const points = [];
+    for (const [col, tenor, t] of TENORS) { const i = header.indexOf(col); const v = i >= 0 ? Number(cells[i]) : NaN; if (i >= 0 && cells[i] !== '' && Number.isFinite(v)) points.push({ tenor, t, y: v }); }
+    return { date: `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`, points };
+  }).filter((c) => c.points.length > 3);
+}
+
+const MACRO = {
+  CPI: ['BLS/cu/CUSR0000SA0', 'BLS/cu/CUUR0000SA0'],
+  UNRATE: ['BLS/ln/LNS14000000'],
+  FEDFUNDS: ['FED/H15/RIFSPFF_N.M'],
+  GDP: ['BEA/NIPA-T10106/A191RX-Q', 'BEA/NIPA-T10106/A191RX1-Q'],
+  M2: ['FED/H6/M2.M', 'FED/H6/M2_N.M', 'FED/H6_M2/M2.M'],
+  PAYROLLS: ['BLS/ce/CES0000000001'],
+  RETAIL: ['CENSUS/MARTS/RSAFS', 'CENSUS/marts/RSAFS'],
+  WTI: ['EIA/PET/RWTC.M', 'EIA/PET/PET.RWTC.M'],
+};
+async function dbnomics(code) {
+  const j = await get(`https://api.db.nomics.world/v22/series/${code}?observations=1&format=json`);
+  const d = j?.series?.docs?.[0];
+  if (!d?.period?.length) throw new Error('no data');
+  const pts = [];
+  for (let i = 0; i < d.period.length; i++) {
+    const v = d.value[i]; if (v == null || v === 'NA' || !Number.isFinite(+v)) continue;
+    const p = String(d.period_start_day?.[i] ?? d.period[i]);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(p) ? p : /^\d{4}-\d{2}$/.test(p) ? `${p}-01` : /^\d{4}-Q\d$/.test(p) ? `${p.slice(0, 4)}-${String((+p.slice(6) - 1) * 3 + 1).padStart(2, '0')}-01` : p;
+    if (date >= '1995-01-01') pts.push({ date, value: +v });
+  }
+  return pts;
+}
+
+function parseRss(xml, max = 12) {
+  const items = [];
+  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const tag = (t) => (m[1].match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1] ?? '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+    let title = tag('title'); const source = tag('source') || 'Google News';
+    if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -(source.length + 3));
+    const dt = Date.parse(tag('pubDate'));
+    if (!title) continue;
+    items.push({ id: tag('guid') || tag('link'), headline: title, source, url: tag('link'), datetime: Number.isFinite(dt) ? dt : Date.now() });
+    if (items.length >= max) break;
+  }
+  return items;
+}
+
+/* --------------------------- Main --------------------------- */
+
+async function main() {
+  const t0 = Date.now();
+  await mkdir(OUT, { recursive: true });
+  const U = await universe();
+  let eq = U.eq, etf = U.etf, crypto = U.crypto;
+  if (QUICK) { eq = eq.slice(0, 4); etf = etf.slice(0, 2); crypto = crypto.slice(0, 2); }
+  log(`universe: ${eq.length} stocks, ${etf.length} ETFs, ${crypto.length} coins → ${OUT}`);
+  const index = { v: 1, builtAt: Date.now(), asOf: null, prices: {}, fundamentals: [], news: [], crypto: [], datasets: {}, sources: {} };
+  const lastDay = [];
+
+  // 1) Equity + ETF prices
+  const all = [...eq.map((e) => ({ ...e, etf: false })), ...etf.map((e) => ({ ...e, etf: true }))];
+  const priceMeta = {};
+  await pool(all, 3, 350, async (u) => {
+    let bars, src;
+    try { bars = await stockanalysis(u.symbol, u.etf); src = 'stockanalysis.com'; tally('prices:stockanalysis', true); }
+    catch (e) {
+      tally('prices:stockanalysis', false);
+      try { bars = await cnbcBars(u.symbol); src = 'CNBC'; tally('prices:cnbc', true); } catch { tally('prices:cnbc', false); log(`no prices for ${u.symbol}: ${e.message}`); return; }
+    }
+    await save(`px/${fname(u.symbol)}.json`, packBars(u.symbol, src, bars));
+    index.prices[u.symbol] = { src, n: bars.length, last: day(bars[bars.length - 1].t) };
+    priceMeta[u.symbol] = bars;
+    lastDay.push(day(bars[bars.length - 1].t));
+  });
+
+  // 2) Crypto (Binance public mirror, ~1000 days)
+  await pool(crypto, 3, 200, async (u) => {
+    try {
+      const k = await get(`https://data-api.binance.vision/api/v3/klines?symbol=${u.symbol}USDT&interval=1d&limit=1000`);
+      const bars = k.map((r) => ({ t: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[7] }));
+      if (bars.length < 5) throw new Error('few rows');
+      await save(`px/${fname(u.symbol)}.json`, packBars(u.symbol, 'Binance', bars));
+      index.prices[u.symbol] = { src: 'Binance', n: bars.length, last: day(bars[bars.length - 1].t), crypto: true };
+      index.crypto.push(u.symbol);
+      tally('crypto', true);
+    } catch (e) { tally('crypto', false); log(`no crypto ${u.symbol}: ${e.message}`); }
+  });
+
+  // 3) Valuation figures + SEC statements → fundamentals per stock
+  const q = await cnbcQuotes([...eq.map((e) => e.symbol), ...etf.map((e) => e.symbol)]);
+  await pool(eq, 2, 250, async (u) => {
+    try {
+      const cik = await cikFor(u.symbol);
+      if (!cik) throw new Error('no CIK');
+      const [facts, sub] = await Promise.all([
+        get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, { ua: UA_SEC, timeout: 45000 }),
+        get(`https://data.sec.gov/submissions/CIK${cik}.json`, { ua: UA_SEC }).catch(() => undefined),
+      ]);
+      const gaap = facts?.facts?.['us-gaap'];
+      if (!gaap) throw new Error('no us-gaap facts');
+      const annual = buildFinancials(u.symbol, gaap, 'annual');
+      const quarter = buildFinancials(u.symbol, gaap, 'quarter');
+      const bars = priceMeta[u.symbol];
+      const price = bars?.[bars.length - 1]?.c ?? q[u.symbol]?.price;
+      const cq = q[u.symbol];
+      const m = metricsFrom(u.symbol, annual, quarter, price, cq);
+      if (bars?.length > 250) {
+        const yr = bars.slice(-252);
+        m.high52 ??= Math.max(...yr.map((b) => b.h)); m.low52 ??= Math.min(...yr.map((b) => b.l));
+        m.return52w = yr[yr.length - 1].c / yr[0].c - 1;
+      }
+      m.name = u.name; m.sector = u.sector;
+      const fyEnd = sub?.fiscalYearEnd ? `${sub.fiscalYearEnd.slice(0, 2)}/${sub.fiscalYearEnd.slice(2)}` : undefined;
+      const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const addr = sub?.addresses?.business;
+      const profile = {
+        symbol: u.symbol, name: u.name, sector: u.sector, industry: sub?.sicDescription ? String(sub.sicDescription).replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w+/g, (w) => w.toLowerCase()) : undefined,
+        exchange: cq?.exchange ?? sub?.exchanges?.[0], country: addr?.stateOrCountry && addr.stateOrCountry.length === 2 ? 'US' : addr?.stateOrCountryDescription, currency: 'USD',
+        marketCap: m.marketCap, sharesOutstanding: cq?.sharesOutstanding,
+        description: `${u.name} files with the SEC as “${sub?.sicDescription ?? u.sector}”${addr?.city ? `, headquartered in ${addr.city.replace(/\b\w+/g, (w) => w[0] + w.slice(1).toLowerCase())}${addr.stateOrCountry ? `, ${addr.stateOrCountry}` : ''}` : ''}.${fyEnd ? ` Its fiscal year ends in ${months[+fyEnd.slice(0, 2) - 1]}.` : ''} (Short factual summary from SEC filing data — a full business description needs a data key.)`,
+      };
+      const strip = ({ dps, ...f }) => f;
+      await save(`fund/${fname(u.symbol)}.json`, { profile, metrics: m, annual: strip(annual), quarter: strip(quarter), src: 'SEC EDGAR + CNBC' });
+      index.fundamentals.push(u.symbol);
+      tally('sec', true);
+    } catch (e) { tally('sec', false); log(`no fundamentals for ${u.symbol}: ${e.message}`); }
+  });
+  // ETFs: just the quote figures
+  for (const u of etf) if (q[u.symbol]) { await save(`fund/${fname(u.symbol)}.json`, { profile: { symbol: u.symbol, name: u.name, exchange: q[u.symbol].exchange, currency: 'USD' }, metrics: { symbol: u.symbol, name: u.name, ...Object.fromEntries(Object.entries(q[u.symbol]).filter(([k, v]) => v !== undefined && !['name', 'exchange', 'currency'].includes(k))) }, src: 'CNBC' }); index.fundamentals.push(u.symbol); }
+
+  // 4) Treasury yield curves (this year + last year)
+  try {
+    const y = new Date().getUTCFullYear();
+    const csvs = await Promise.allSettled([y, y - 1].map((yy) => get(`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${yy}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${yy}&page&_format=csv`, { text: true })));
+    const curves = csvs.flatMap((r) => (r.status === 'fulfilled' ? parseTreasury(r.value) : [])).sort((a, b) => (a.date < b.date ? 1 : -1));
+    if (!curves.length) throw new Error('no rows');
+    // compact: one row per day, one column per maturity
+    const cols = TENORS.map(([, tenor, t]) => [tenor, +t.toFixed(4)]);
+    await save('yields.json', { cols, rows: curves.map((c) => [c.date, ...cols.map(([tenor]) => c.points.find((p) => p.tenor === tenor)?.y ?? null)]) });
+    index.datasets.yields = { n: curves.length, last: curves[0].date }; tally('treasury', true);
+  } catch (e) { tally('treasury', false); log('treasury failed:', e.message); }
+
+  // 5) Currencies (ECB via Frankfurter), 5 years, USD base
+  try {
+    const start = new Date(Date.now() - 5 * 365 * 86_400_000).toISOString().slice(0, 10);
+    const j = await get(`https://api.frankfurter.dev/v1/${start}..?base=USD&symbols=EUR,GBP,JPY,CHF,AUD,CAD,NZD,CNY,MXN,INR,SEK,NOK,HKD,SGD,KRW,BRL,ZAR,TRY,PLN`);
+    const dates = Object.keys(j.rates).sort();
+    await save('fx.json', { base: 'USD', dates, rates: Object.fromEntries(Object.keys(j.rates[dates[dates.length - 1]]).map((c) => [c, dates.map((d) => j.rates[d][c] ?? null)])) });
+    index.datasets.fx = { n: dates.length, last: dates[dates.length - 1] }; tally('fx', true);
+  } catch (e) { tally('fx', false); log('fx failed:', e.message); }
+
+  // 6) Economic series
+  const macro = {};
+  for (const [id, codes] of Object.entries(MACRO)) {
+    for (const code of codes) {
+      try { macro[id] = await dbnomics(code); log(`macro ${id} ← ${code} (${macro[id].length})`); tally('macro', true); break; }
+      catch (e) { log(`macro ${id}: ${code} failed (${e.message})`); }
+    }
+    if (!macro[id]) tally('macro', false);
+    await sleep(300);
+  }
+  if (!macro.FEDFUNDS) {
+    try {
+      const j = await get('https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1500.json');
+      const byMonth = new Map();
+      for (const r of j.refRates ?? []) byMonth.set(r.effectiveDate.slice(0, 7), r.percentRate);
+      macro.FEDFUNDS = [...byMonth.entries()].sort().map(([m, v]) => ({ date: `${m}-01`, value: v }));
+    } catch (e) { log('nyfed failed:', e.message); }
+  }
+  if (Object.keys(macro).length) { await save('macro.json', macro); index.datasets.macro = Object.fromEntries(Object.entries(macro).map(([k, v]) => [k, v[v.length - 1]?.date])); }
+
+  // 7) Headlines (Google News RSS)
+  const news = {};
+  try { news._market = parseRss(await get('https://news.google.com/rss/search?q=stock+market&hl=en-US&gl=US&ceid=US:en', { text: true }), 20); tally('news', true); } catch (e) { tally('news', false); }
+  try { news._crypto = parseRss(await get('https://news.google.com/rss/search?q=crypto+bitcoin&hl=en-US&gl=US&ceid=US:en', { text: true }), 15); } catch { /* optional */ }
+  await pool([...eq, ...etf.slice(0, 6)], 2, 500, async (u) => {
+    try {
+      const name = u.name.replace(/\s*\(.*\)|,? (Inc|Corp|Co|plc|Ltd|Holdings|Group|Companies|Company)\.?$/gi, '').trim();
+      const items = parseRss(await get(`https://news.google.com/rss/search?q=${encodeURIComponent(`"${name}" OR ${u.symbol} stock`)}&hl=en-US&gl=US&ceid=US:en`, { text: true }), 10);
+      if (items.length) { news[u.symbol] = items.map((x) => ({ ...x, tickers: [u.symbol] })); tally('news', true); }
+    } catch { tally('news', false); }
+  });
+  if (Object.keys(news).length) { await save('news.json', news); index.news = Object.keys(news); }
+
+  index.asOf = lastDay.length ? new Date(Math.max(...lastDay) * 86_400_000).toISOString().slice(0, 10) : null;
+  index.files = files.slice();
+  index.sources = { prices: 'stockanalysis.com / CNBC (end of day)', crypto: 'Binance', statements: 'SEC EDGAR XBRL', valuation: 'CNBC', yields: 'US Treasury', fx: 'ECB via Frankfurter', macro: 'DBnomics (BLS, Federal Reserve, BEA) / NY Fed', news: 'Google News' };
+  index.stats = stats;
+  await save('index.json', index);
+  log(`done in ${((Date.now() - t0) / 1000).toFixed(0)}s · as of ${index.asOf} · ${files.length} files`);
+  log('stats', JSON.stringify(stats));
+}
+
+main().catch((e) => { log('FAILED (build continues without a snapshot):', e?.stack ?? e); process.exit(0); });
