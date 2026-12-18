@@ -27,5 +27,5 @@ export const ERROR_HELP: Record<DataErrorKind, string> = {
   'not-found': 'Not found at this provider.',
   unsupported: 'Not offered by this provider.',
   parse: 'The provider returned data in an unexpected format.',
-  network: 'Network error.',
+  network: 'No connection to this data source. If you are offline: screens you opened before (or saved with “Save for offline”) still work from the copy kept on this device.',
 };

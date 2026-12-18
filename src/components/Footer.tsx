@@ -9,7 +9,7 @@ export function Footer() {
       <span className="text-zinc-400 leading-tight">For informational/educational purposes only. Not investment advice. Data may be delayed.</span>
       <span className="ml-auto hidden md:inline">
         <button className="hover:text-accent" onClick={() => useWorkspace.getState().openFunction('SET', undefined, { group: null })}>
-          {n ? `${n} API key${n > 1 ? 's' : ''} active` : 'No API keys — equities show DEMO data'}
+          {n ? `${n} API key${n > 1 ? 's' : ''} active` : 'No API keys — stocks show the last market close'}
         </button>
       </span>
       <span className="hidden md:inline">Keys stay in this browser only</span>

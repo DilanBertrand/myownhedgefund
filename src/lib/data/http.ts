@@ -51,6 +51,11 @@ export async function fetchData<T = unknown>(url: string, opts: FetchOpts): Prom
   }
   const existing = inflight.get(key);
   if (existing) return existing as Promise<FetchResult<T>>;
+  // No connection: don't wait for timeouts, use the saved copy straight away.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (cached) return { body: cached.v, cached: true, stale: true, fetchedAt: cached.t };
+    throw new DataError('network', opts.provider, 'You are offline and this has not been saved on this device yet.');
+  }
 
   const run = (async (): Promise<FetchResult<T>> => {
     try {
@@ -78,7 +83,8 @@ async function doFetch<T>(url: string, opts: FetchOpts): Promise<T> {
     await acquire(opts.provider);
     let res: Response;
     try {
-      res = await fetch(target, { headers: opts.headers });
+      // Time out hung requests (e.g. plane / hotel wifi that has no real internet).
+      res = await fetch(target, { headers: opts.headers, signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(20_000) : undefined });
     } catch {
       // fetch() rejects with TypeError on CORS refusal or no connectivity.
       if (attempt < 1) { await sleep(800); continue; }

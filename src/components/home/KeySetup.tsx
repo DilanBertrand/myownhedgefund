@@ -51,8 +51,8 @@ export function KeySetup() {
     <section className="rounded-xl border border-sky-700/40 bg-sky-950/10 p-4 space-y-3">
       <div className="flex items-start gap-3">
         <div className="flex-1">
-          <h2 className="text-[15px] text-white font-semibold">{have === 0 ? 'Step 1: switch on real data (free, about 3 minutes)' : have < STEPS.length ? 'Nice — one more optional step' : 'Real data is switched on ✓'}</h2>
-          <p className="text-[12px] text-zinc-300 mt-0.5">Right now stock prices on this site are <b className="text-sky-300">DEMO (made-up) numbers</b>. A “key” is just a free password from a data company that lets this site fetch real prices for you. It is stored only in <i>your</i> browser — never sent to anyone else.</p>
+          <h2 className="text-[15px] text-white font-semibold">{have === 0 ? 'Optional: switch on live prices (free, about 3 minutes)' : have < STEPS.length ? 'Nice — one more optional step' : 'Real data is switched on ✓'}</h2>
+          <p className="text-[12px] text-zinc-300 mt-0.5">Without a key you already see <b className="text-white">real prices from the last market close</b> for about 130 big US stocks &amp; ETFs (saved daily, also offline). A free “key” — just a password from a data company — adds <b className="text-white">live prices during the day</b>, any company worldwide, analyst opinions and company news. It is stored only in <i>your</i> browser and never sent to anyone else.</p>
         </div>
         <Btn size="xs" variant="ghost" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show steps'}</Btn>
       </div>

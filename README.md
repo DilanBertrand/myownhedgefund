@@ -24,6 +24,32 @@ Press **Ctrl+K** (or **/**) and type a command, or just ask a question such as *
 | Your money | `PORT` (portfolio P&L, risk, VaR, efficient frontier, stress tests), `BT` (strategy backtester), `W` (watchlist) |
 | Tools | `FXCV` (currency converter), `TVM` (loan and savings calculators), `NOTE` (notes), `GLOS` (glossary), `HELP`, `SET` (settings and API keys) |
 
+## Use it offline (on a plane)
+
+The app works with **no internet**:
+
+1. While you are online, open the site and press **✈ Save for offline** (top bar, or the card on Home). It stores the whole app plus about 4 MB of **real market data** on your device.
+2. Optional but handy: put it on your home screen. On iPhone, use **Safari → Share → Add to Home Screen**, then open it once *from the icon* and press Save there. On a computer, use the **Install** button in Chrome or Edge.
+3. On the plane, open it as usual. A strip says *"You're offline"*, and every number carries a badge with its date.
+
+**What is saved:**
+- End-of-day prices (5 years) and SEC financials for about 130 big US stocks and ETFs.
+- 25 coins.
+- Treasury yield curves, currency rates and the main economic series (inflation, jobs, Fed funds, GDP, oil).
+- Recent headlines.
+- Everything you looked at while online.
+
+With keys, *Save for offline* also refreshes your holdings and watchlist through them. All calculators, the glossary and the lessons work offline as normal. Live-only screens (order book, funding rates, Bitcoin network) need a connection.
+
+The market data is rebuilt every weekday evening by GitHub. It uses free public sources:
+- stockanalysis.com and CNBC for prices,
+- SEC EDGAR for financials,
+- the US Treasury, the ECB, BLS, DBnomics and the New York Fed for rates and the economy,
+- Binance for crypto,
+- Google News for headlines.
+
+This also means stock screens show **real last-close numbers even without any key**. To add more symbols, list them in `snapshot-extra.txt`.
+
 Panels can be dragged, resized, maximised and saved as layouts. Panels that share a colour dot (amber, cyan, magenta, lime) follow the same ticker. Every table exports to CSV and every chart to PNG.
 
 ---
@@ -32,7 +58,7 @@ Panels can be dragged, resized, maximised and saved as layouts. Panels that shar
 
 Many sources work with **no key at all**: crypto (Binance, CoinGecko), currencies (European Central Bank via Frankfurter), US Treasury yields, Bitcoin network data (mempool.space) and all the calculators.
 
-Stock data needs free keys. **Until you add one, stock screens show clearly labelled DEMO (made-up) data.** Nothing fake is ever shown without a DEMO badge.
+Without a key, stocks show **real prices from the last market close** (the saved daily data described above, badge *CLOSE*), for about 130 big US companies and ETFs. Free keys add live prices, any ticker, analyst opinions and company news. If nothing at all is available for a screen, it shows clearly labelled DEMO (made-up) data. Nothing fake is ever shown without a DEMO badge.
 
 ### Where your keys are stored
 
@@ -149,7 +175,8 @@ src/components/     Panels, tables, charts, tooltips, command bar
 - Every data source sits behind an adapter.
 - If one provider fails, rate-limits you or needs a missing key, the next one is tried.
 - If all fail, you see a clear message explaining why ("no key", "rate-limited", "blocked by browser", "paid plan required"…).
-- DEMO data is used only when you allow it (Settings → DEMO fallback), and is always labelled.
+- If none can answer (no key, no internet), the app uses the newer of two copies: the last answer saved on your device (badge **SAVED**) or the daily end-of-day data (badge **CLOSE**).
+- DEMO data is used only after that, only when you allow it (Settings → DEMO fallback), and is always labelled.
 
 See `CHANGELOG.md` for what was built in each phase and the workarounds for sources that don't work from a browser.
 
@@ -159,6 +186,7 @@ See `CHANGELOG.md` for what was built in each phase and the workarounds for sour
 - **Binance:**
   - Binance blocks some countries. The app automatically uses Binance's public data mirror.
   - Futures funding rates (`FUND`) may still be unavailable where you are.
-- **Yield curve:** Treasury's free curve file blocks browsers. Add an Alpha Vantage key (or FRED key + proxy) to see `YCRV`, `SPRD` and `US10Y`.
+- **Yield curve:** Treasury's free curve file blocks browsers, so `YCRV`, `SPRD` and `US10Y` use the daily saved copy. Add an Alpha Vantage key (or a FRED key plus a proxy) for same-day updates.
+- **Offline data:** the saved data is end of day and covers about 130 large US stocks and ETFs. Other tickers work offline only if you opened them, or saved them with your keys, while online. GitHub pauses scheduled runs in repositories with no commits for 60 days. If the saved data stops updating, run the workflow by hand (Actions → Deploy → Run workflow).
 - **Calendar:** free providers have no economic calendar that works from a browser, so `ECAL` shows *estimated* release dates, clearly labelled.
 - **Options:** no free option-chain API works from a browser without a key. Use Tradier, import a CSV, or explore the labelled MODEL chain.

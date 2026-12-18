@@ -12,3 +12,6 @@ coverage
 *.key
 secrets*
 tsconfig.tsbuildinfo
+
+# generated daily by scripts/snapshot.mjs in CI
+public/snapshot/

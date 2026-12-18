@@ -1,4 +1,5 @@
 import { TopBar } from './components/TopBar';
+import { OfflineBanner } from './components/OfflineCard';
 import { TickerTape } from './components/TickerTape';
 import { Workspace } from './components/Workspace';
 import { Footer } from './components/Footer';
@@ -12,6 +13,7 @@ export default function App() {
   return (
     <div className="h-full flex flex-col">
       <TopBar />
+      <OfflineBanner />
       <ErrorBoundary label="ticker tape"><TickerTape /></ErrorBoundary>
       {view === 'pro' && <Welcome />}
       <main className="flex-1 min-h-0 relative">

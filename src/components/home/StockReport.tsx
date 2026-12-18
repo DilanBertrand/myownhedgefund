@@ -8,6 +8,8 @@ import { PriceChart } from '../PriceChart';
 import { Btn, Badge, Tabs } from '../ui';
 import { Meter } from './visuals';
 import { ScoreRing } from './fx';
+import { FreshnessBadge } from '../data';
+import { useOffline } from '../../lib/offline/offline';
 import { sma } from '../../lib/quant';
 import { Info, Summary } from '../learn';
 import { SourceBadge, DataState, Skeleton } from '../data';
@@ -41,6 +43,7 @@ export function StockReport({ sec }: { sec: Security }) {
   const cards = m ? reportCard(m) : [];
   const pos = rangePosition(quote?.price, m?.low52, m?.high52);
   const anyDemo = !!(q.data?.meta.demo || met.data?.meta.demo);
+  const online = useOffline((st) => st.online);
 
   return (
     <div className="max-w-5xl mx-auto p-4 space-y-4">
@@ -63,6 +66,7 @@ export function StockReport({ sec }: { sec: Security }) {
             : q.error ? <span className="text-[12px] text-slate-300">No price</span> : <div className="skeleton w-24 h-8" />}
         </div>
       </header>
+      {!anyDemo && (q.data?.meta.snapshot || q.data?.meta.stale) && <div className="text-[12px] rounded border border-blue-800/60 bg-blue-950/30 text-zinc-300 px-3 py-1.5 flex items-center gap-2"><FreshnessBadge metas={[q.data?.meta, met.data?.meta]} /> <span>{!online ? 'You are offline — these are real numbers saved on this device.' : q.data?.meta.stale ? 'Live sources could not be reached — showing the copy saved on this device.' : sec.kind === 'crypto' ? 'Live prices could not be reached — showing the last saved prices.' : 'Real prices from the last market close (add a free key for live prices).'}{isEq && met.data?.meta.snapshot ? ' Company figures come from SEC filings.' : ''}</span></div>}
       {anyDemo && <div className="text-[12px] rounded border border-sky-700/50 bg-sky-950/30 text-sky-200 px-3 py-1.5"><Badge tone="demo">DEMO</Badge> These numbers are made up. Add your free key on the Home page to see the real ones.</div>}
       {!!q.error && !q.data && <DataState error={q.error} onRetry={q.reload} what={`price for ${sec.symbol}`} />}
 

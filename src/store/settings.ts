@@ -24,6 +24,8 @@ export interface SettingsState {
   onboarded: boolean;
   /** 'home' = the friendly start page, 'pro' = the multi-panel workspace */
   view: 'home' | 'pro';
+  /** keep the daily market snapshot downloaded in the background so the app works offline */
+  autoOffline: boolean;
   setKey: (p: ProviderId, v: string) => void;
   set: (patch: Partial<SettingsState>) => void;
   toggleLearn: () => void;
@@ -42,6 +44,7 @@ export const useSettings = create<SettingsState>()(
       compact: false,
       onboarded: false,
       view: 'home',
+      autoOffline: true,
       setKey: (p, v) => set((s) => ({ keys: { ...s.keys, [p]: v.trim() } })),
       set: (patch) => set(patch),
       toggleLearn: () => set((s) => ({ learnMode: !s.learnMode })),

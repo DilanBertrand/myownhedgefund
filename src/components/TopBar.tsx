@@ -5,6 +5,7 @@ import { useWorkspace, PRESETS } from '../store/workspace';
 import { Toggle, Btn } from './ui';
 import { Popover } from './Popover';
 import { useNav } from '../store/nav';
+import { OfflineButton } from './OfflineCard';
 
 /** US equity market session in New York time (ignores holidays). */
 function marketStatus(now: Date) {
@@ -83,6 +84,7 @@ export function TopBar() {
         <Btn onClick={() => open('W')} className="max-md:!hidden" title="Watchlist">Watch</Btn>
         <Btn onClick={() => open('GLOS')} className="max-md:!hidden" title="Glossary (GLOS)">Glossary</Btn>
         <Btn onClick={() => open('HELP')} title="Help (F1)">Help</Btn>
+        <OfflineButton />
         <Btn onClick={() => open('SET')} variant="primary" title="Settings & API keys (SET)">Keys</Btn>
         <Clock />
       </div>

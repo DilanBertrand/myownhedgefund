@@ -5,7 +5,7 @@
  * later, write one provider file and add it to the relevant chain below.
  */
 import { DataError, type DataErrorKind } from './errors';
-import type { Security, Quote, Candle, Profile, Metrics, Financials, NewsItem, EarningsRecord, Recommendation, InsiderTx, SearchResult, YieldCurve, SeriesPoint, Sourced, Range, Interval, StatementPeriod } from './types';
+import type { Meta, Security, Quote, Candle, Profile, Metrics, Financials, NewsItem, EarningsRecord, Recommendation, InsiderTx, SearchResult, YieldCurve, SeriesPoint, Sourced, Range, Interval, StatementPeriod } from './types';
 import { useSettings, hasKey, type ProviderId } from '../../store/settings';
 import { rangeToDays, isoDate, daysAgo } from './util';
 import { UNIVERSE, RATE_SYMBOLS, guessKind } from './universe';
@@ -20,11 +20,13 @@ import * as fx from './providers/frankfurter';
 import * as treasury from './providers/treasury';
 import * as fred from './providers/fred';
 import * as demo from './providers/demo';
+import * as snap from './providers/snapshot';
+import { cacheGet, cacheSet } from './cache';
 
 export const PROVIDER_NAMES: Record<string, string> = {
   finnhub: 'Finnhub', fmp: 'Financial Modeling Prep', alphavantage: 'Alpha Vantage', twelvedata: 'Twelve Data', polygon: 'Polygon',
   coingecko: 'CoinGecko', binance: 'Binance', frankfurter: 'ECB via Frankfurter', treasury: 'US Treasury', fred: 'FRED', mempool: 'mempool.space',
-  demo: 'DEMO (synthetic)', fiscaldata: 'US Treasury Fiscal Data', tradier: 'Tradier',
+  demo: 'DEMO (synthetic)', snapshot: 'Saved end-of-day data', saved: 'Saved on this device', fiscaldata: 'US Treasury Fiscal Data', tradier: 'Tradier',
 };
 
 const DELAY: Record<string, string> = {
@@ -41,26 +43,65 @@ export class ChainError extends DataError {
   }
 }
 
-async function chain<T>(what: string, attempts: Attempt<T>[], demoFn?: () => T, validate?: (t: T) => boolean): Promise<Sourced<T>> {
+export const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+interface ChainOpts<T> {
+  /** remember the last good live answer under this key (for offline use) */
+  save?: string;
+  /** extra saved keys to try when the main one is missing (e.g. a longer chart range) */
+  read?: string[];
+  /** reshape a saved/snapshot answer before use (e.g. trim a chart to the range asked) */
+  adapt?: (t: T) => T;
+  /** real end-of-day data from the snapshot shipped with the site */
+  snapshot?: () => Promise<{ data: T; asOf: number } | undefined>;
+}
+interface Saved<T> { data: T; meta: Meta }
+
+/**
+ * Try each provider in turn. When none answers (no key, no internet, outage):
+ *   1. the newest of: the last good answer saved on this device, or the daily snapshot
+ *   2. DEMO numbers (clearly labelled) as the last resort
+ */
+async function chain<T>(what: string, attempts: Attempt<T>[], demoFn?: () => T, validate?: (t: T) => boolean, opts: ChainOpts<T> = {}): Promise<Sourced<T>> {
   const tried: { provider: string; error: string; kind: DataErrorKind }[] = [];
+  const offline = isOffline();
   for (const a of attempts) {
     if (a.key && !hasKey(a.key)) { tried.push({ provider: a.provider, error: 'no API key', kind: 'no-key' }); continue; }
+    if (offline) { tried.push({ provider: a.provider, error: 'no internet connection', kind: 'network' }); continue; }
     try {
       const data = await a.run();
       if (validate && !validate(data)) throw new DataError('not-found', a.provider, 'empty response');
-      return { data, meta: { source: PROVIDER_NAMES[a.provider] ?? a.provider, asOf: Date.now(), delay: DELAY[a.provider], attempts: tried.map(({ provider, error }) => ({ provider, error })) } };
+      const out = { data, meta: { source: PROVIDER_NAMES[a.provider] ?? a.provider, asOf: Date.now(), delay: DELAY[a.provider], attempts: tried.map(({ provider, error }) => ({ provider, error })) } };
+      if (opts.save) void cacheSet<Saved<T>>(`good:${opts.save}`, { data, meta: { ...out.meta, attempts: undefined } }, a.provider);
+      return out;
     } catch (e) {
       const de = e instanceof DataError ? e : new DataError('network', a.provider, String(e));
       tried.push({ provider: a.provider, error: `${de.kind}: ${de.message}`, kind: de.kind });
     }
   }
+  const attemptsOut = tried.map(({ provider, error }) => ({ provider, error }));
+  const adapt = opts.adapt ?? ((t: T) => t);
+  let saved: Saved<T> | undefined;
+  for (const k of opts.save ? [opts.save, ...(opts.read ?? [])] : []) {
+    const e = await cacheGet<Saved<T>>(`good:${k}`);
+    if (e?.v && (!validate || validate(adapt(e.v.data)))) { saved = e.v; break; }
+  }
+  const sn = opts.snapshot ? await opts.snapshot().catch(() => undefined) : undefined;
+  const snapOk = sn && (!validate || validate(adapt(sn.data))) ? sn : undefined;
+  if (saved && (!snapOk || saved.meta.asOf >= snapOk.asOf)) {
+    return { data: adapt(saved.data), meta: { ...saved.meta, stale: true, cached: true, attempts: attemptsOut } };
+  }
+  if (snapOk) {
+    const d = new Date(snapOk.asOf).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return { data: adapt(snapOk.data), meta: { source: PROVIDER_NAMES.snapshot, asOf: snapOk.asOf, snapshot: true, delay: `End of day (as of ${d})`, attempts: attemptsOut } };
+  }
   if (demoFn && useSettings.getState().demoFallback) {
-    return { data: demoFn(), meta: { source: PROVIDER_NAMES.demo, asOf: Date.now(), demo: true, attempts: tried.map(({ provider, error }) => ({ provider, error })) } };
+    return { data: demoFn(), meta: { source: PROVIDER_NAMES.demo, asOf: Date.now(), demo: true, attempts: attemptsOut } };
   }
   const priority: DataErrorKind[] = ['rate-limited', 'quota', 'premium', 'bad-key', 'cors', 'not-found', 'no-key', 'network', 'parse', 'unsupported'];
   const kinds = tried.map((t) => t.kind);
-  const kind = kinds.every((k) => k === 'no-key') && kinds.length ? 'no-key' : priority.find((p) => kinds.includes(p) && p !== 'no-key') ?? 'unsupported';
-  throw new ChainError(kind, `${what}: no provider could answer.`, tried.map(({ provider, error }) => ({ provider, error })));
+  const kind = offline ? 'network' : kinds.every((k) => k === 'no-key') && kinds.length ? 'no-key' : priority.find((p) => kinds.includes(p) && p !== 'no-key') ?? 'unsupported';
+  throw new ChainError(kind, `${what}: no provider could answer${offline ? ' (offline, and nothing saved for this yet)' : ''}.`, attemptsOut);
 }
 
 /** Equity providers in the user's preferred order. */
@@ -87,15 +128,16 @@ export async function getQuote(sec: Security): Promise<Sourced<Quote>> {
         if (!m) throw new DataError('not-found', 'coingecko', 'not in top 100');
         return { symbol: sec.symbol, price: m.current_price, change: (m.current_price * m.price_change_percentage_24h) / 100, changePct: m.price_change_percentage_24h / 100, high: m.high_24h, low: m.low_24h, volume: m.total_volume };
       } },
-    ], () => demo.quote(sec.symbol));
+    ], () => demo.quote(sec.symbol), undefined, { save: `quote:${sec.symbol}`, snapshot: () => snap.quote(sec.symbol) });
   }
   if (sec.kind === 'fx') {
-    return chain('FX quote', [{ provider: 'frankfurter', run: async () => {
-      const base = sec.symbol.slice(0, 3), quote = sec.symbol.slice(3, 6);
-      const series = await fx.timeSeries(base, quote, isoDate(daysAgo(10)));
+    const base = sec.symbol.slice(0, 3), quote = sec.symbol.slice(3, 6);
+    const toQuote = (series: SeriesPoint[]): Quote => {
       const last = series[series.length - 1], prev = series[series.length - 2] ?? last;
       return { symbol: sec.symbol, price: last.value, change: last.value - prev.value, changePct: last.value / prev.value - 1, prevClose: prev.value, time: Date.parse(last.date) };
-    } }]);
+    };
+    return chain('FX quote', [{ provider: 'frankfurter', run: async () => toQuote(await fx.timeSeries(base, quote, isoDate(daysAgo(10)))) }], undefined, undefined, {
+      save: `quote:${sec.symbol}`, snapshot: async () => { const r = await snap.fxSeries(base, quote); return r && { data: toQuote(r.data), asOf: r.asOf }; } });
   }
   if (sec.kind === 'rate') {
     const r = await getRateHistory(sec.symbol);
@@ -106,14 +148,14 @@ export async function getQuote(sec: Security): Promise<Sourced<Quote>> {
   return chain('Quote', eqOrder<Quote>({
     finnhub: () => finnhub.quote(sec.symbol), twelvedata: () => td.quote(sec.symbol), fmp: () => fmp.quote(sec.symbol),
     alphavantage: () => av.quote(sec.symbol), polygon: () => polygon.quote(sec.symbol),
-  }), () => demo.quote(sec.symbol), (q) => Number.isFinite(q.price));
+  }), () => demo.quote(sec.symbol), (q) => Number.isFinite(q.price), { save: `quote:${sec.symbol}`, snapshot: () => snap.quote(sec.symbol) });
 }
 
 /** Many quotes at once (watchlists, ticker tape). Crypto is batched into one Binance call. */
 export async function getQuotes(secs: Security[]): Promise<Record<string, Sourced<Quote> | { error: string }>> {
   const out: Record<string, Sourced<Quote> | { error: string }> = {};
   const crypto = secs.filter((s) => s.kind === 'crypto');
-  if (crypto.length) {
+  if (crypto.length && !isOffline()) {
     try {
       const qs = await binance.ticker24(crypto.map((c) => c.symbol));
       for (const q of qs) out[q.symbol] = { data: q, meta: { source: 'Binance', asOf: Date.now(), delay: 'Live' } };
@@ -139,6 +181,13 @@ export async function getCandles(sec: Security, range: Range = '1Y', interval: I
     const t = c.filter((x) => x.time >= cutoff);
     return t.length > 5 ? t : c;
   };
+  const daily = interval === '1day';
+  const ckey = (r: Range) => `candles:${sec.symbol}:${interval}:${r}`;
+  const LONGEST: Range[] = ['MAX', '5Y', '2Y', '1Y', 'YTD', '6M', '3M', '1M'];
+  const copts: ChainOpts<Candle[]> = {
+    save: ckey(range), read: LONGEST.filter((r) => r !== range).map(ckey), adapt: trim,
+    snapshot: daily ? () => snap.candles(sec.symbol) : undefined,
+  };
   if (sec.kind === 'crypto') {
     const bi: Record<Interval, binance.KlineInterval> = { '1min': '1m', '5min': '5m', '15min': '15m', '1h': '1h', '1day': '1d', '1week': '1w' };
     return chain('Price history', [
@@ -149,13 +198,16 @@ export async function getCandles(sec: Security, range: Range = '1Y', interval: I
         const r = await cg.marketChart(id, range === 'MAX' ? 'max' : Math.min(days, 365));
         return closeOnly(r.prices.map(([t, p]) => ({ time: Math.floor(t / 1000), close: p })));
       } },
-    ]);
+    ], undefined, (c) => c.length > 1, copts);
   }
   if (sec.kind === 'fx') {
     return chain('FX history', [{ provider: 'frankfurter', run: async () => {
       const s = await fx.timeSeries(sec.symbol.slice(0, 3), sec.symbol.slice(3, 6), isoDate(daysAgo(Math.min(days, 365 * 25))));
       return closeOnly(s.map((p) => ({ time: Date.parse(p.date) / 1000, close: p.value })));
-    } }]);
+    } }], undefined, (c) => c.length > 1, { ...copts, snapshot: daily ? async () => {
+      const r = await snap.fxSeries(sec.symbol.slice(0, 3), sec.symbol.slice(3, 6));
+      return r && { data: closeOnly(r.data.map((p) => ({ time: Date.parse(p.date) / 1000, close: p.value }))), asOf: r.asOf };
+    } : undefined });
   }
   if (sec.kind === 'rate') {
     const r = await getRateHistory(sec.symbol);
@@ -172,7 +224,7 @@ export async function getCandles(sec: Security, range: Range = '1Y', interval: I
   });
   // Twelve Data is the only free source with long, intraday-capable history: try it first.
   attempts.sort((a, b) => (a.provider === 'twelvedata' ? -1 : b.provider === 'twelvedata' ? 1 : 0));
-  return chain('Price history', attempts, () => trim(demo.candles(sec.symbol, Math.min(Math.ceil(days * 0.72) + 5, 2600))), (c) => c.length > 1);
+  return chain('Price history', attempts, () => trim(demo.candles(sec.symbol, Math.min(Math.ceil(days * 0.72) + 5, 2600))), (c) => c.length > 1, copts);
 }
 
 /* ------------------------------ Fundamentals ------------------------------ */
@@ -183,7 +235,7 @@ export async function getProfile(symbol: string): Promise<Sourced<Profile>> {
     { provider: 'finnhub', key: 'finnhub', run: () => finnhub.profile(symbol) },
     { provider: 'alphavantage', key: 'alphavantage', run: () => av.profile(symbol) },
     { provider: 'polygon', key: 'polygon', run: () => polygon.profile(symbol) },
-  ], () => demo.profile(symbol));
+  ], () => demo.profile(symbol), undefined, { save: `profile:${symbol}`, snapshot: async () => { const f = await snap.fundamentals(symbol); return f && { data: f.data.profile, asOf: f.asOf }; } });
 }
 
 /** Business description: Finnhub's free profile has none, so look elsewhere. */
@@ -192,7 +244,7 @@ export async function getDescription(symbol: string): Promise<Sourced<string>> {
     { provider: 'fmp', key: 'fmp', run: async () => (await fmp.profile(symbol)).description ?? '' },
     { provider: 'polygon', key: 'polygon', run: async () => (await polygon.profile(symbol)).description ?? '' },
     { provider: 'alphavantage', key: 'alphavantage', run: async () => (await av.profile(symbol)).description ?? '' },
-  ], () => demo.profile(symbol).description ?? '', (d) => !!d && d.length > 10);
+  ], () => demo.profile(symbol).description ?? '', (d) => !!d && d.length > 10, { save: `desc:${symbol}`, snapshot: async () => { const f = await snap.fundamentals(symbol); return f?.data.profile.description ? { data: f.data.profile.description, asOf: f.asOf } : undefined; } });
 }
 
 export async function getMetrics(symbol: string): Promise<Sourced<Metrics>> {
@@ -200,25 +252,34 @@ export async function getMetrics(symbol: string): Promise<Sourced<Metrics>> {
     { provider: 'finnhub', key: 'finnhub', run: () => finnhub.metrics(symbol) },
     { provider: 'fmp', key: 'fmp', run: () => fmp.metrics(symbol) },
     { provider: 'alphavantage', key: 'alphavantage', run: () => av.metrics(symbol) },
-  ], () => demo.metrics(symbol));
+  ], () => demo.metrics(symbol), undefined, { save: `metrics:${symbol}`, snapshot: async () => { const f = await snap.fundamentals(symbol); return f && { data: f.data.metrics, asOf: f.asOf }; } });
 }
 
 export async function getFinancials(symbol: string, period: 'annual' | 'quarter'): Promise<Sourced<Financials>> {
   return chain('Financial statements', [
     { provider: 'fmp', key: 'fmp', run: () => fmp.financials(symbol, period) },
     { provider: 'alphavantage', key: 'alphavantage', run: () => av.financials(symbol, period) },
-  ], () => demo.financials(symbol, period));
+  ], () => demo.financials(symbol, period), undefined, { save: `fin:${symbol}:${period}`, snapshot: async () => {
+    const f = await snap.fundamentals(symbol); const d = period === 'annual' ? f?.data.annual : f?.data.quarter;
+    return f && d?.income.length ? { data: d, asOf: f.asOf } : undefined;
+  } });
 }
 
 export async function getRatioHistory(symbol: string): Promise<Sourced<StatementPeriod[]>> {
-  return chain('Ratio history', [{ provider: 'finnhub', key: 'finnhub', run: () => finnhub.ratioHistory(symbol) }], undefined, (r) => r.length > 0);
+  return chain('Ratio history', [{ provider: 'finnhub', key: 'finnhub', run: () => finnhub.ratioHistory(symbol) }], undefined, (r) => r.length > 0, { save: `ratios:${symbol}` });
 }
 
 export async function getPeers(symbol: string): Promise<Sourced<string[]>> {
   return chain('Peers', [
     { provider: 'finnhub', key: 'finnhub', run: () => finnhub.peers(symbol) },
     { provider: 'fmp', key: 'fmp', run: () => fmp.peers(symbol) },
-  ], () => demo.peers(symbol), (p) => p.length > 0);
+  ], () => demo.peers(symbol), (p) => p.length > 0, { save: `peers:${symbol}`, snapshot: async () => {
+    // Offline / no key: large companies in the same sector (from the built-in reference list).
+    const i = await snap.index(); const me = UNIVERSE.find((u) => u.symbol === symbol.toUpperCase());
+    if (!i || !me?.sector) return undefined;
+    const peers = UNIVERSE.filter((u) => u.kind === 'equity' && u.sector === me.sector && u.symbol !== me.symbol && i.fundamentals.includes(u.symbol)).map((u) => u.symbol).slice(0, 10);
+    return peers.length ? { data: peers, asOf: snap.asOfMs(i) } : undefined;
+  } });
 }
 
 export async function getNews(symbol?: string): Promise<Sourced<NewsItem[]>> {
@@ -229,26 +290,26 @@ export async function getNews(symbol?: string): Promise<Sourced<NewsItem[]>> {
   ] : [
     { provider: 'finnhub', key: 'finnhub', run: () => finnhub.marketNews('general') },
     { provider: 'alphavantage', key: 'alphavantage', run: () => av.news() },
-  ], () => demo.news(symbol), (n) => n.length > 0);
+  ], () => demo.news(symbol), (n) => n.length > 0, { save: `news:${symbol ?? '_market'}`, snapshot: () => snap.news(symbol?.toUpperCase() ?? '_market') });
 }
 
 export async function getCryptoNews(): Promise<Sourced<NewsItem[]>> {
-  return chain('Crypto news', [{ provider: 'finnhub', key: 'finnhub', run: () => finnhub.marketNews('crypto') }], () => demo.news('crypto'));
+  return chain('Crypto news', [{ provider: 'finnhub', key: 'finnhub', run: () => finnhub.marketNews('crypto') }], () => demo.news('crypto'), undefined, { save: 'news:_crypto', snapshot: () => snap.news('_crypto') });
 }
 
 export async function getEarnings(symbol: string): Promise<Sourced<EarningsRecord[]>> {
   return chain('Earnings', [
     { provider: 'alphavantage', key: 'alphavantage', run: () => av.earnings(symbol) },
     { provider: 'finnhub', key: 'finnhub', run: () => finnhub.earnings(symbol) },
-  ], () => demo.earnings(symbol), (e) => e.length > 0);
+  ], () => demo.earnings(symbol), (e) => e.length > 0, { save: `earnings:${symbol}`, snapshot: () => snap.earnings(symbol) });
 }
 
 export async function getRecommendations(symbol: string): Promise<Sourced<Recommendation[]>> {
-  return chain('Analyst recommendations', [{ provider: 'finnhub', key: 'finnhub', run: () => finnhub.recommendations(symbol) }], () => demo.recommendations(symbol), (r) => r.length > 0);
+  return chain('Analyst recommendations', [{ provider: 'finnhub', key: 'finnhub', run: () => finnhub.recommendations(symbol) }], () => demo.recommendations(symbol), (r) => r.length > 0, { save: `recs:${symbol}` });
 }
 
 export async function getInsiders(symbol: string): Promise<Sourced<InsiderTx[]>> {
-  return chain('Insider transactions', [{ provider: 'finnhub', key: 'finnhub', run: () => finnhub.insiders(symbol) }]);
+  return chain('Insider transactions', [{ provider: 'finnhub', key: 'finnhub', run: () => finnhub.insiders(symbol) }], undefined, undefined, { save: `insiders:${symbol}` });
 }
 
 /* ------------------------------ Rates ------------------------------ */
@@ -280,7 +341,7 @@ export async function getYieldCurves(): Promise<Sourced<YieldCurve[]>> {
     } },
     { provider: 'fred', key: 'fred', run: async () => curvesFromSeries(await Promise.all(FRED_TENORS.map(async ([tenor, t, id]) => ({ tenor, t, data: await fred.series(id, isoDate(daysAgo(800))) })))) },
     { provider: 'alphavantage', key: 'alphavantage', run: async () => curvesFromSeries(await Promise.all(AV_TENORS.map(async ([tenor, t, m]) => ({ tenor, t, data: (await av.series('TREASURY_YIELD', `&interval=daily&maturity=${m}`)).slice(-800) })))) },
-  ], () => demo.yieldCurve(), (c) => c.length > 0);
+  ], () => demo.yieldCurve(), (c) => c.length > 0, { save: 'yields', snapshot: () => snap.yieldCurves() });
 }
 
 export async function getRateHistory(symbol: string): Promise<Sourced<SeriesPoint[]>> {
@@ -330,7 +391,7 @@ export async function getMacro(def: MacroDef): Promise<Sourced<SeriesPoint[]>> {
   const t = (s: SeriesPoint[]) => (def.transform === 'yoy' ? yoy(s) : s);
   const attempts: Attempt<SeriesPoint[]>[] = [{ provider: 'fred', key: 'fred', run: async () => t(await fred.series(def.fred, '1995-01-01')) }];
   if (def.av) attempts.push({ provider: 'alphavantage', key: 'alphavantage', run: async () => t(await av.series(def.av![0], def.av![1])) });
-  return chain(def.name, attempts, () => demo.macroSeries(def.id), (s) => s.length > 2);
+  return chain(def.name, attempts, () => demo.macroSeries(def.id), (s) => s.length > 2, { save: `macro:${def.id}`, snapshot: async () => { const r = await snap.macro(def.id); return r && { data: t(r.data), asOf: r.asOf }; } });
 }
 
 /* ------------------------------ Search ------------------------------ */
@@ -350,4 +411,4 @@ export async function searchSecurities(q: string): Promise<SearchResult[]> {
   return [...local, ...remote.filter((r) => !seen.has(r.symbol) && (seen.add(r.symbol), true))].slice(0, 14);
 }
 
-export { finnhub, fmp, av, td, polygon, cg, binance, fx, treasury, fred, demo };
+export { finnhub, fmp, av, td, polygon, cg, binance, fx, treasury, fred, demo, snap };

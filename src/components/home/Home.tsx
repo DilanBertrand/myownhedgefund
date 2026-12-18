@@ -10,9 +10,12 @@ import { useData } from '../../lib/data/useData';
 import { getQuotes, getCandles, getNews, toSecurity } from '../../lib/data/market';
 import { loadAligned } from '../../modules/portfolio/history';
 import type { Range, Security } from '../../lib/data/types';
-import { Btn, Badge, Input, NumInput } from '../ui';
+import { Btn, Input, NumInput } from '../ui';
 import { StockSearch } from './StockSearch';
 import { KeySetup } from './KeySetup';
+import { OfflineCard } from '../OfflineCard';
+import { FreshnessBadge, allLive } from '../data';
+import { useOffline } from '../../lib/offline/offline';
 import { StockReport } from './StockReport';
 import { AreaChart, MiniArea, Glass, SectionTitle, useCountUp } from './visuals';
 import { MoodGauge } from './fx';
@@ -51,6 +54,7 @@ export function Home() {
 function HomePage() {
   const hasKey = useSettings((s) => !!s.keys.finnhub || !!s.keys.twelvedata || !!s.keys.fmp);
   const open = useNav((s) => s.open);
+  const offlineReady = useOffline((s) => s.appReady && !!s.status.snapSavedAt);
   const hour = new Date().getHours();
   const track = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = (e.target as HTMLElement).closest('.spot') as HTMLElement | null; if (!el) return;
@@ -73,6 +77,7 @@ function HomePage() {
         </div>
 
         {!hasKey && <KeySetup />}
+        {!offlineReady && <section className="glass p-4 md:p-5"><OfflineCard /></section>}
         <MoneyRow />
         <MarketPulse />
         <div className="grid lg:grid-cols-5 gap-4"><div className="lg:col-span-3"><WatchHeat /></div><div className="lg:col-span-2"><NewsFeed /></div></div>
@@ -90,6 +95,7 @@ function HomePage() {
             ))}
           </div>
         </section>
+        {offlineReady && <section className="glass p-4 md:p-5"><OfflineCard /></section>}
         {hasKey && <KeySetup />}
         <p className="text-[11px] text-zinc-600 text-center pb-4">Want every window at once? Switch to <b className="text-zinc-400">Pro view</b> at the top. Every <span className="inline-flex w-3.5 h-3.5 rounded-full border border-sky-500 text-[9px] items-center justify-center">?</span> explains a term.</p>
       </div>
@@ -118,7 +124,7 @@ function MoneyRow() {
   });
   const total = rows.reduce((s, r) => s + r.value, 0), basis = rows.reduce((s, r) => s + r.basis, 0), day = rows.reduce((s, r) => s + r.day, 0);
   const shown = useCountUp(total);
-  const demo = rows.some((r) => r.demo) || Object.values(hist.data?.metas ?? {}).some((m) => m.demo);
+  const metas = [...rows.map((r) => { const q = quotes.data?.[r.h.symbol]; return q && 'meta' in q ? q.meta : undefined; }), ...Object.values(hist.data?.metas ?? {})];
 
   // Portfolio value over time = Σ shares × price on each day (assuming today's holdings were held throughout).
   const series = useMemo(() => {
@@ -133,7 +139,7 @@ function MoneyRow() {
       <Glass className="lg:col-span-2 p-4 md:p-5 space-y-3" delay={60}>
         <div className="flex items-start gap-3 flex-wrap">
           <div>
-            <div className="text-[11px] uppercase tracking-[0.18em] text-zinc-400 flex items-center gap-2">{holdings.length ? 'My portfolio' : 'The S&P 500, via SPY'} {demo && <Badge tone="demo">DEMO</Badge>}</div>
+            <div className="text-[11px] uppercase tracking-[0.18em] text-zinc-400 flex items-center gap-2">{holdings.length ? 'My portfolio' : 'The S&P 500, via SPY'} <FreshnessBadge metas={metas} /></div>
             {holdings.length > 0 ? (
               <>
                 <div className="num text-[40px] md:text-[48px] font-bold text-white leading-tight tracking-tight">{fmtMoney(shown, 2)}</div>
@@ -270,10 +276,10 @@ function PulseTile({ sec, label, q, delay }: { sec: Security; label: string; q?:
 
 function MarketPulse() {
   const q = useData('home-pulse', () => getQuotes(PULSE.map((p) => p.sec)), { refreshMs: 60_000, maxAgeMs: 30_000 });
-  const demo = PULSE.some((m) => { const r = q.data?.[m.sec.symbol]; return r && 'meta' in r && r.meta.demo; });
+  const metas = PULSE.map((m) => { const r = q.data?.[m.sec.symbol]; return r && 'meta' in r ? r.meta : undefined; });
   return (
     <section>
-      <SectionTitle right={<span className="flex items-center gap-2 text-[10px] text-zinc-500">{demo ? <Badge tone="demo">DEMO prices</Badge> : <><span className="live-dot" />updates every minute</>}</span>}>Market pulse · last month</SectionTitle>
+      <SectionTitle right={<span className="flex items-center gap-2 text-[10px] text-zinc-500">{q.data && allLive(metas) ? <><span className="live-dot" />updates every minute</> : <FreshnessBadge metas={metas} demoText="DEMO prices" />}</span>}>Market pulse · last month</SectionTitle>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {PULSE.map((p, i) => { const r = q.data?.[p.sec.symbol]; return <PulseTile key={p.sec.symbol} sec={p.sec} label={p.label} q={r && 'data' in r ? r.data : undefined} delay={i * 35} />; })}
       </div>
@@ -310,7 +316,7 @@ function NewsFeed() {
   const n = useData('home-news', () => getNews(), { refreshMs: 10 * 60_000, maxAgeMs: 5 * 60_000 });
   return (
     <Glass className="p-4 h-full" delay={140}>
-      <SectionTitle right={n.data?.meta.demo ? <Badge tone="demo">DEMO headlines</Badge> : undefined}>Market news</SectionTitle>
+      <SectionTitle right={<FreshnessBadge metas={[n.data?.meta]} demoText="DEMO headlines" />}>Market news</SectionTitle>
       <ul className="space-y-2.5">
         {(n.data?.data ?? []).slice(0, 6).map((x) => (
           <li key={x.id}><a href={x.url} target="_blank" rel="noreferrer noopener" className="text-[12px] text-zinc-200 hover:text-accent leading-snug block">{x.headline}</a><div className="text-[10px] text-zinc-500">{x.source} · {timeAgo(x.datetime)}</div></li>

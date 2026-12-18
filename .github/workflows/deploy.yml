@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Rebuild every weekday evening (after the US close) so the saved
+  # end-of-day market data the app uses offline stays fresh.
+  schedule:
+    - cron: '17 23 * * 1-5'
 
 permissions:
   contents: read
@@ -28,6 +32,11 @@ jobs:
         run: npm run check:secrets
       - name: Unit tests (quant library, command parser)
         run: npm test
+      - name: Market snapshot (real end-of-day data for offline / no-key use)
+        # Never blocks a deploy: anything that cannot be fetched is skipped.
+        continue-on-error: true
+        timeout-minutes: 15
+        run: node scripts/snapshot.mjs public/snapshot
       - name: Build
         env:
           # Project pages live at https://<user>.github.io/<repo>/ so assets need this base path.

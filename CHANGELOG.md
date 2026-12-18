@@ -91,3 +91,31 @@ The previous neon/aurora/waves look was rejected as too game-like. Home is now f
 
 ## Blue/black/grey/white palette
 All amber/green/red/rainbow colours replaced app-wide: blue = accent and gains, slate grey = losses (arrows and signs carry direction), white text, dark blue-black surfaces. Home gained a hero banner and blue-tinted cards.
+
+## Offline mode (works on a plane)
+- **Installable app (PWA):**
+  - A service worker stores every file of the app (all 34 functions, glossary, lessons) on the device, so it opens with no internet.
+  - It has a manifest and icons, so it can be added to a home screen or installed in Chrome or Edge.
+  - New versions show an "Update" button instead of reloading under you.
+- **Daily end-of-day snapshot (no keys needed):** `scripts/snapshot.mjs` runs on GitHub before every deploy and every weekday at 23:17 UTC. It saves real data as small JSON files in the site:
+  - 5-year daily prices for about 127 stocks and ETFs (stockanalysis.com, with CNBC as fallback),
+  - P/E and yield (CNBC),
+  - SEC EDGAR financial statements, from which margins, growth, ROE and debt are computed,
+  - 25 coins (Binance mirror),
+  - Treasury curves, ECB currency rates,
+  - economic series (BLS direct, DBnomics, the New York Fed and the EIA),
+  - Google News headlines.
+  It never fails a deploy.
+- **Data router:**
+  - When no provider answers (no key, offline, outage), screens use the newer of the last good answer saved on the device (badge SAVED) and the snapshot (badge CLOSE). DEMO data is now only the last resort.
+  - Offline requests return immediately instead of waiting for timeouts, and hung requests time out after 20 s (plane wifi).
+- **UI:**
+  - ✈ button in the top bar and a card on Home with a "Save for offline" button. It downloads the app files, the snapshot and the user's holdings and watchlist (through their keys), with a progress bar.
+  - Steps to install on iPhone and on desktop.
+  - An auto-refresh toggle that downloads new market data in the background.
+  - A "You're offline" strip.
+- **Copy:** stock screens without keys now show real last-close prices, so the "DEMO until you add a key" wording was updated.
+- **Probe findings (GitHub runners):**
+  - Stooq (browser check), Yahoo (HTTP 429), Nasdaq, Cboe and FRED are blocked from GitHub's servers.
+  - DBnomics' BLS copy stopped in January 2025, so recent CPI, unemployment and payrolls come straight from BLS.
+  - M2 and retail sales use dynamic lookups and may be missing. They then fall back to a key or to DEMO, labelled.

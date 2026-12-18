@@ -202,7 +202,10 @@ export interface Meta {
   asOf: number;
   demo?: boolean;
   cached?: boolean;
+  /** live sources failed (or no internet): this is the last copy saved on this device */
   stale?: boolean;
+  /** real end-of-day data from the daily snapshot that ships with the site */
+  snapshot?: boolean;
   /** e.g. "15-min delayed", "End of day", "Real-time (IEX)" */
   delay?: string;
   /** providers that were tried and failed, with reasons */
