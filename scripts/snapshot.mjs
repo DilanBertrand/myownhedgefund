@@ -112,7 +112,8 @@ async function cnbcBars(sym) {
 }
 
 function packBars(sym, src, bars) {
-  return { s: sym, src, t: bars.map((b) => day(b.t)), o: bars.map((b) => r2(b.o)), h: bars.map((b) => r2(b.h)), l: bars.map((b) => r2(b.l)), c: bars.map((b) => r2(b.c)), v: bars.map((b) => Math.round(b.v || 0)) };
+  const t = bars.map((b) => day(b.t));
+  return { s: sym, src, t0: t[0], dt: t.map((x, i) => (i ? x - t[i - 1] : 0)), o: bars.map((b) => r2(b.o)), h: bars.map((b) => r2(b.h)), l: bars.map((b) => r2(b.l)), c: bars.map((b) => r2(b.c)), v: bars.map((b) => Math.round(b.v || 0)) };
 }
 
 /* --------------------------- CNBC quote figures --------------------------- */
@@ -334,15 +335,51 @@ function parseTreasury(csv) {
 }
 
 const MACRO = {
-  CPI: ['BLS/cu/CUSR0000SA0', 'BLS/cu/CUUR0000SA0'],
+  CPI: ['BLS/cu/CUSR0000SA0', 'BLS/cu/CUUR0000SA0'], // older history; recent months come straight from BLS below
   UNRATE: ['BLS/ln/LNS14000000'],
   FEDFUNDS: ['FED/H15/RIFSPFF_N.M'],
   GDP: ['BEA/NIPA-T10106/A191RX-Q', 'BEA/NIPA-T10106/A191RX1-Q'],
-  M2: ['FED/H6/M2.M', 'FED/H6/M2_N.M', 'FED/H6_M2/M2.M'],
+  M2: [],
   PAYROLLS: ['BLS/ce/CES0000000001'],
-  RETAIL: ['CENSUS/MARTS/RSAFS', 'CENSUS/marts/RSAFS'],
+  RETAIL: [],
   WTI: ['EIA/PET/RWTC.M', 'EIA/PET/PET.RWTC.M'],
 };
+/** Find a series inside a DBnomics dataset by words in its name (codes there are not guessable). */
+async function dbnomicsFind(dataset, q, re) {
+  const j = await get(`https://api.db.nomics.world/v22/series/${dataset}?q=${encodeURIComponent(q)}&limit=50&observations=0&format=json`);
+  const docs = j?.series?.docs ?? [];
+  log(`dbnomics ${dataset} "${q}":`, docs.slice(0, 8).map((d) => `${d.series_code} = ${d.series_name}`).join(' | '));
+  const hit = docs.find((d) => re.test(`${d.series_code} ${d.series_name}`));
+  if (!hit) throw new Error('no matching series');
+  return dbnomics(`${dataset}/${hit.series_code}`);
+}
+
+/** Recent months straight from the Bureau of Labor Statistics (the DBnomics mirror can lag). */
+async function blsRecent(ids) {
+  const y = new Date().getUTCFullYear();
+  const res = await fetch('https://api.bls.gov/publicAPI/v1/timeseries/data/', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA_BROWSER },
+    body: JSON.stringify({ seriesid: ids, startyear: String(y - 9), endyear: String(y) }), signal: AbortSignal.timeout(30000),
+  });
+  const j = await res.json();
+  if (j.status !== 'REQUEST_SUCCEEDED') throw new Error(`BLS: ${j.status} ${[].concat(j.message ?? []).join(' ')}`);
+  const out = {};
+  for (const s of j.Results?.series ?? []) {
+    out[s.seriesID] = s.data.filter((d) => /^M(0[1-9]|1[0-2])$/.test(d.period) && Number.isFinite(+d.value))
+      .map((d) => ({ date: `${d.year}-${d.period.slice(1)}-01`, value: +d.value })).sort((a, b) => (a.date < b.date ? -1 : 1));
+  }
+  return out;
+}
+
+/** Monthly retail & food services sales from the Census Bureau (no key needed for light use). */
+async function censusRetail() {
+  const y = new Date().getUTCFullYear();
+  const j = await get(`https://api.census.gov/data/timeseries/eits/marts?get=cell_value,time_slot_id,error_data&category_code=44X72&data_type_code=SM&seasonally_adj=yes&time=from+${y - 25}`);
+  const head = j[0]; const iv = head.indexOf('cell_value'), it = head.indexOf('time');
+  return j.slice(1).filter((r) => r[head.indexOf('error_data')] !== 'yes').map((r) => ({ date: `${r[it]}-01`, value: +String(r[iv]).replace(/,/g, '') }))
+    .filter((p) => Number.isFinite(p.value)).sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
 async function dbnomics(code) {
   const j = await get(`https://api.db.nomics.world/v22/series/${code}?observations=1&format=json`);
   const d = j?.series?.docs?.[0];
@@ -365,7 +402,7 @@ function parseRss(xml, max = 12) {
     if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -(source.length + 3));
     const dt = Date.parse(tag('pubDate'));
     if (!title) continue;
-    items.push({ id: tag('guid') || tag('link'), headline: title, source, url: tag('link'), datetime: Number.isFinite(dt) ? dt : Date.now() });
+    items.push({ id: `g${items.length}-${Number.isFinite(dt) ? dt : 0}`, headline: title, source, url: tag('link'), datetime: Number.isFinite(dt) ? dt : Date.now() });
     if (items.length >= max) break;
   }
   return items;
@@ -485,6 +522,21 @@ async function main() {
     if (!macro[id]) tally('macro', false);
     await sleep(300);
   }
+  // Splice in the latest months from BLS itself.
+  try {
+    const ids = { CPI: 'CUSR0000SA0', UNRATE: 'LNS14000000', PAYROLLS: 'CES0000000001' };
+    const b = await blsRecent(Object.values(ids));
+    for (const [id, sid] of Object.entries(ids)) {
+      const recent = b[sid] ?? [];
+      if (!recent.length) continue;
+      const older = (macro[id] ?? []).filter((p) => p.date < recent[0].date);
+      macro[id] = [...older, ...recent];
+      log(`macro ${id} ← BLS (${recent.length} recent, last ${recent[recent.length - 1].date})`);
+    }
+  } catch (e) { log('BLS direct failed:', e.message); }
+  if (!macro.M2) { try { macro.M2 = await dbnomicsFind('FED/H6', 'M2', /M2.*(seasonally adjusted|SA)\b(?!.*not)/i); log(`macro M2 (${macro.M2.length})`); } catch (e) { log('M2 failed:', e.message); } }
+  if (!macro.RETAIL) { try { macro.RETAIL = await censusRetail(); log(`macro RETAIL ← Census (${macro.RETAIL.length})`); } catch (e) { log('Census retail failed:', e.message); } }
+  for (const [id, v] of Object.entries(macro)) log(`macro ${id}: last ${v[v.length - 1]?.date}`);
   if (!macro.FEDFUNDS) {
     try {
       const j = await get('https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1500.json');

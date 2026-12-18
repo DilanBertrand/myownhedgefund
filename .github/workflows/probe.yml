@@ -20,4 +20,4 @@ jobs:
           echo "--- BRK.B"; node -e "const f=require('./out/fund/BRK.B.json');console.log(JSON.stringify(f.metrics))"; head -c 200 out/px/BRK.B.json; echo
           echo "--- SPY fund"; cat out/fund/SPY.json; echo
           echo "--- news"; node -e "const n=require('./out/news.json');console.log(Object.keys(n).length, JSON.stringify(n._market?.[0]), JSON.stringify(n.AAPL?.[0]))"
-          echo "--- macro"; node -e "const m=require('./out/macro.json');for(const k in m)console.log(k,m[k].length,JSON.stringify(m[k].slice(-2)))"
+          echo "--- macro"; node -e "const m=require('./out/macro.json');for(const k in m)console.log(k,m[k].length,JSON.stringify(m[k].slice(-2)))"; node -e "const n=require('./out/news.json');console.log(JSON.stringify(n._market.slice(0,2)))"; head -c 200 out/px/AAPL.json
