@@ -1,0 +1,25 @@
+name: probe
+on:
+  push:
+    branches: [probe-sources]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+          t() { echo "=== $1"; curl -sS -m 20 -A "$UA" -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "$2"; head -c 300 /tmp/o; echo; }
+          t stooq "https://stooq.com/q/d/l/?s=aapl.us&i=d"
+          t stooq-brk "https://stooq.com/q/d/l/?s=brk-b.us&i=d"
+          t yahoo "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=5y&interval=1d"
+          t yahoo2 "https://query2.finance.yahoo.com/v8/finance/chart/BRK-B?range=5d&interval=1d"
+          t fred "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL"
+          t treasury "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv"
+          t frankfurter "https://api.frankfurter.dev/v1/2024-01-01..?base=USD&symbols=EUR,JPY"
+          t binance "https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1d&limit=3"
+          t coingecko "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&per_page=3"
+          echo "=== sec generic UA"; curl -sS -m 20 -A "TerminalEduSnapshot/1.0 (open-source educational app)" -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"; head -c 200 /tmp/o; echo
+          echo "=== sec tickers"; curl -sS -m 20 -A "TerminalEduSnapshot/1.0 (open-source educational app)" -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "https://www.sec.gov/files/company_tickers.json"; head -c 200 /tmp/o; echo
+          t nasdaq "https://api.nasdaq.com/api/quote/AAPL/historical?assetclass=stocks&fromdate=2025-01-01&limit=5"
+          t gnews "https://news.google.com/rss/search?q=AAPL+stock&hl=en-US&gl=US&ceid=US:en"
+          t yahoo-rss "https://feeds.finance.yahoo.com/rss/2.0/headline?s=AAPL&region=US&lang=en-US"
