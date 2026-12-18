@@ -9,22 +9,19 @@ jobs:
       - run: |
           set +e
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-          t() { echo "=== $1"; curl -sS --http1.1 -m 25 -A "$UA" -H "Accept: */*" -H "Origin: https://example.github.io" -D /tmp/h -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "$2"; grep -i "access-control-allow-origin" /tmp/h; head -c 260 /tmp/o; echo; }
-          t fred "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL"
+          t() { echo "=== $1"; curl -sSL --http1.1 -m 20 -A "$UA" -H "Accept: */*" -H "Origin: https://example.github.io" -D /tmp/h -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "$2"; grep -i "access-control-allow-origin" /tmp/h; head -c 260 /tmp/o; echo; }
           t cboe-hist "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/AAPL.json"
-          t cboe-hist-spx "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/_SPX.json"
+          t cboe-hist-spy "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/SPY.json"
+          t cboe-hist-brk "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/BRK.B.json"
           t cboe-quote "https://cdn.cboe.com/api/global/delayed_quotes/quotes/AAPL.json"
           t cboe-opts "https://cdn.cboe.com/api/global/delayed_quotes/options/AAPL.json"
-          t nasdaq "https://api.nasdaq.com/api/quote/AAPL/historical?assetclass=stocks&fromdate=2021-12-01&limit=9999"
-          t nasdaq-etf "https://api.nasdaq.com/api/quote/SPY/historical?assetclass=etf&fromdate=2025-12-01&limit=5"
-          t nasdaq-brk "https://api.nasdaq.com/api/quote/BRK.B/historical?assetclass=stocks&fromdate=2025-12-01&limit=5"
-          t nasdaq-summary "https://api.nasdaq.com/api/quote/AAPL/summary?assetclass=stocks"
-          t treasury "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv"
-          t frankfurter "https://api.frankfurter.dev/v1/2024-01-01..?base=USD&symbols=EUR,JPY"
-          t binance "https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1d&limit=3"
-          echo "=== sec facts"; curl -sS -m 25 -A "TerminalEduSnapshot/1.0 (open-source educational app)" -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"; head -c 200 /tmp/o; echo
-          echo "=== sec tickers"; curl -sS -m 25 -A "TerminalEduSnapshot/1.0 (open-source educational app)" -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "https://www.sec.gov/files/company_tickers.json"; head -c 200 /tmp/o; echo
-          t gnews "https://news.google.com/rss/search?q=AAPL+stock&hl=en-US&gl=US&ceid=US:en"
-          t yahoo-rss "https://feeds.finance.yahoo.com/rss/2.0/headline?s=AAPL&region=US&lang=en-US"
-          t yahoo-again "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=5d&interval=1d"
+          t fred2 "https://fred.stlouisfed.org/graph/fredgraph.csv?id=UNRATE"
+          t bls "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0"
+          t nyfed "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json"
+          t dbnomics "https://api.db.nomics.world/v22/series/BLS/cu/CUUR0000SA0?observations=1&format=json"
+          t dbn-fred "https://api.db.nomics.world/v22/series/FED/H15?dimensions=%7B%7D&limit=1"
+          t eia "https://www.eia.gov/dnav/pet/hist_xls/RWTCd.xls"
+          t sec-efts "https://efts.sec.gov/LATEST/search-index?keysTyped=AAPL"
+          echo "=== sec tickers2"; curl -sS -m 25 -A "TerminalEduSnapshot/1.0 (open-source educational app) admin@example.com" -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "https://www.sec.gov/files/company_tickers.json"; head -c 200 /tmp/o; echo
+          echo "=== sec submissions"; curl -sS -m 25 -A "TerminalEduSnapshot/1.0 (open-source educational app)" -o /tmp/o -w "HTTP %{http_code} size %{size_download}\n" "https://data.sec.gov/submissions/CIK0000320193.json"; head -c 200 /tmp/o; echo
           true
